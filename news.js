@@ -2,7 +2,7 @@
 const News = ({ $, el, store, known, free }) => {
   const d = $('#dNews'), mine = document.querySelector('script[data-v]').dataset.v, num = v => parseInt(String(v).split('-')[1], 10) || 0; let list = null;
   const get = async () => { if (!list) { const r = await fetch('news.json?v=' + mine); list = (await r.json()).filter(e => e && Array.isArray(e.t)); } return list; };
-  const draw = (l, seen) => $('#nwList').replaceChildren(...l.map(e => { const s = el('section'), h = el('h3', '', e.d), u = el('ul'); if (num(e.v) > seen) h.append(el('b', '', 'ใหม่')); u.append(...e.t.map(t => el('li', '', t))); s.append(h, u); return s; }));
+  const draw = (l, seen) => $('#nwList').replaceChildren(...l.map(e => { const s = el('section'), h = el('h3', '', e.u ? `อัปเดต ${e.u} · ${e.d}` : e.d), u = el('ul'); if (num(e.v) > seen) h.append(el('b', '', 'ใหม่')); u.append(...e.t.map(t => el('li', '', t))); s.append(h, u); return s; }));
   async function show() { try { draw(await get(), num(mine) - 1); } catch { $('#nwList').replaceChildren(el('p', '', 'โหลดไม่สำเร็จ ลองอีกครั้ง')); } if (!d.open) d.showModal(); d.scrollTop = 0; }
   $('#mnNews').addEventListener('click', show); let asked = false;
   async function offer() {

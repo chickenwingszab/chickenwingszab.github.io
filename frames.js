@@ -164,7 +164,7 @@ const Frames = (() => {
   }
   // Each server has its own odds, in percent; what is written in the gachas is read from the same numbers. 0 is open to all, 1 needs the password (srv.js).
   // In the second one the chance of something better than the common things is about 3 points higher, all of it among the rare ones.
-  const RATES = [{ f: [70, 22, 6.8, 1, .2], h: [88.6, 1, .2, 10, .2], p: [88.8, 10, 1, .2] }, { f: [67, 22, 8.3, 2.2, .5], h: [85.41, 3.49, .7, 10, .4], p: [85.8, 10, 3.4, .8] }];
+  const RATES = [{ f: [70, 22, 6.8, 1, .2], h: [88.6, 1, .2, 10, .2], p: [88.8, 10, 1, .2] }, { f: [67, 22, 8.3, 2.2, .5], h: [85.51, 3.49, .7, 10, .3], p: [85.8, 10, 3.4, .8] }];
   const rates = i => { const r = RATES[i]; for (const [l, v] of [[ODDS, r.f], [HAIR.ODDS, r.h], [Pets.ODDS, r.p]]) l.splice(0, l.length, ...v); }; rates(0);
   return { art, RATES, rates, SALT, dupes, TOP, CROWN, CHECK, GIFT, check, checkable, HAIR, pullHair, list, order, BASE, wrap, TIER, ODDS, LEGEND, GEMS, PRICE, PRIZES, need, load, gain, daily, swap, pull, SOAK, soak, soakLeft };
 })();

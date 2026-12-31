@@ -11,7 +11,7 @@
   let quiet = 0, last = Date.now();
   const look = async () => {
     const d = document.getElementById('dNew'); if (!d || d.open || document.hidden || Date.now() < quiet) return; last = Date.now(); let v; try { v = await newest(); } catch { return; } if (v === mine || d.open) return;
-    try { const l = await (await fetch('news.json?t=' + Date.now(), { cache: 'no-store' })).json(), n = s => parseInt(String(s).split('-')[1], 10) || 0, u = document.getElementById('newL'), t = l.filter(e => n(e.v) > n(mine)).flatMap(e => e.t).slice(0, 8); u.replaceChildren(...t.map(s => { const i = document.createElement('li'); i.textContent = s; return i; })); u.hidden = !t.length; } catch { /* the question alone will do */ }
+    try { const l = await (await fetch('news.json?t=' + Date.now(), { cache: 'no-store' })).json(), n = s => parseInt(String(s).split('-')[1], 10) || 0, u = document.getElementById('newL'), g = l.filter(e => n(e.v) > n(mine)), t = g.flatMap(e => e.t).slice(0, 8); document.getElementById('h13').textContent = g[0]?.u ? `อัปเดต ${g[0].u} มาแล้ว รีเฟรชก่อนนะ` : 'มีรุ่นใหม่แล้ว รีเฟรชก่อนนะ'; u.replaceChildren(...t.map(s => { const i = document.createElement('li'); i.textContent = s; return i; })); u.hidden = !t.length; } catch { /* the question alone will do */ }
     if (d.open) return; document.getElementById('newGo').onclick = e => { e.target.disabled = true; again(v).catch(() => location.reload()); }; d.onclose = () => quiet = Date.now() + 3e5; d.showModal(); // later: asked again in five minutes
   };
   setInterval(look, 45e3); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 1e4) look(); });
