@@ -43,7 +43,7 @@ ${mood === 'laugh' || mood === 'love' || mood === 'party' ? `<path d="M42 70h16q
   const pig = pet('#fff0b3', '#e0749c', '<path d="M19 45C8 30 8 15 14 12c9-1 22 5 28 14zM81 45c11-15 11-30 5-33-9-1-22 5-28 14z" fill="#ff9dbf"/>', head('#ffc4d8'), '',
     `<ellipse cx="50" cy="66" rx="16" ry="11.500" fill="#ff9dbf" stroke="#e0749c" stroke-width="2.500"/><ellipse cx="44" cy="66" rx="3" ry="4.500" fill="#b84a76"/><ellipse cx="56" cy="66" rx="3" ry="4.500" fill="#b84a76"/><path d="M42 81q8 6 16 0" fill="none" stroke="${L}" stroke-width="2.500" stroke-linecap="round"/>`);
   // Saved profiles refer to pictures by position, so new ones go at the end; menu sets the order shown.
-  const menu = [[5, 'หมา'], [6, 'แมว'], [3, 'กระต่าย'], [0, 'หมีขาว'], [1, 'หมีชมพู'], [2, 'หมีเหลือง'], [4, 'ผีเสื้อ'], [7, 'ม้า'], [8, 'หนูแกสบี้'], [9, 'หมู']];
+const menu = [[5, 'หมา'], [6, 'แมว'], [3, 'กระต่าย'], [1, 'หมี'], [9, 'หมู']];
   const presets = [face('happy', '#fff', '#ffc3d9', '#a9dcfb'), face('happy', '#ffc9dc', '#ff94ba', '#fff0b3'), face('happy', '#ffe48c', '#ffc53d', '#ffd3e3'), rabbit,
     uri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -6 36 36" width="200" height="200"><path fill="#fff0b3" d="M-5-6h36v36H-5z"/>${wing('#ff8db7', '#6fc1f0')}<path d="M13 7v11" stroke="${L}" stroke-width="2" stroke-linecap="round"/></svg>`), dog, cat, horse, cavy, pig];
   const crown = '<svg viewBox="0 0 40 30" aria-hidden="true"><path d="M4 26 2 7l10 8 8-13 8 13 10-8-2 19z" fill="#fff" stroke="#c72f6c" stroke-width="3" stroke-linejoin="round"/><circle cx="20" cy="19" r="3" fill="#c72f6c"/></svg>';
@@ -63,5 +63,7 @@ ${mood === 'laugh' || mood === 'love' || mood === 'party' ? `<path d="M42 70h16q
 <circle cx="82" cy="13" r="8" fill="#fff" ${S}/><circle cx="82" cy="13" r="3.500" fill="#ffc3d9"/><circle cx="104" cy="12" r="8" fill="#fff" ${S}/><circle cx="104" cy="12" r="3.500" fill="#ffc3d9"/>
 <path d="M94 12c16 0 22 9 23 17 9 1 10 13 1 16-5 9-15 11-24 11-16 0-24-9-24-22s9-22 24-22z" fill="#fff" ${S}/>
 <circle cx="93" cy="32" r="3.500" fill="${L}"/><circle cx="110" cy="31" r="3.500" fill="${L}"/><ellipse cx="120" cy="35" rx="4.500" ry="3.500" fill="${L}"/><path d="M108 44q5 4 10-1" fill="none" stroke="${L}" stroke-width="2.500" stroke-linecap="round"/><ellipse cx="90" cy="42" rx="5.500" ry="3.500" fill="#ffabc8"/>${acc(k, k === 'hat' ? 92 : 82, k === 'hat' ? 10 : 13)}</g></g></svg>`;
+  // The five of the menu are portraits now; whoever still has one of the others keeps it.
+  Object.assign(presets, { 5: Faces.dog, 6: Faces.cat, 3: Faces.rabbit, 1: Faces.bear, 9: Faces.pig });
   return { menu, wear, sit, nap, stickers, moods, presets, crown, walker };
 })();

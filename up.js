@@ -2,7 +2,7 @@
 // looking, and asks everybody to refresh as soon as an update is out.
 (() => {
   // The letters come beside the page, not before it.
-  const f = document.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Charm:wght@700&family=Mali:wght@600;700&family=Srisakdi:wght@700&display=swap'; document.head.append(f);
+  const f = document.createElement('link'); f.rel = 'stylesheet'; f.href = 'https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Charm:wght@700&family=Mali:wght@600;700&family=Noto+Serif+Thai:wght@500;600&family=Srisakdi:wght@700&display=swap'; document.head.append(f);
   // sw.js keeps what has been fetched, so the next visit only asks for what is new.
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || window.BEAR_SW)) addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register('sw.js').catch(() => 0), 1500));
   const mine = document.currentScript.dataset.v, newest = async () => { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim(); return /^[\w-]{3,30}$/.test(v) ? v : mine; };
