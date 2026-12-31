@@ -85,7 +85,7 @@ const Line = app => {
   }
 
   function draw() {
-    const st = mine(); btn.classList.toggle('on', !!st); btn.querySelector('span').textContent = st ? `เชื่อม LINE แล้ว${st.n ? ' · ' + st.n : ''}` : 'เชื่อมกับ LINE'; if (d.dataset.v !== 'two' || st) d.dataset.v = st ? 'on' : 'off';
+    const st = mine(); btn.classList.toggle('on', !!st); btn.querySelector('span').textContent = st ? 'เชื่อมแล้ว' : 'เชื่อม LINE'; btn.querySelector('small').textContent = st ? st.n || 'ข้อมูลปลอดภัย' : 'กันของหาย'; if (d.dataset.v !== 'two' || st) d.dataset.v = st ? 'on' : 'off';
     if (st) $('#lnAt').textContent = snap() === ls(BASE) ? `บันทึกล่าสุด ${new Date(st.at).toLocaleString('th-TH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}` : 'มีข้อมูลใหม่ กำลังรอบันทึก';
     $('#lnBack').hidden = !ls(ASIDE);
   }

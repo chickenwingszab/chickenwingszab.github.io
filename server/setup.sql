@@ -15,3 +15,19 @@ create table if not exists public.bear_boxes (id text primary key, box text not 
 alter table public.bear_boxes enable row level security;
 revoke all on public.bear_boxes from anon, authenticated;
 grant all on public.bear_boxes to service_role;
+
+-- Players' names (server/name.ts): one player each, big or small letters and spaces make no difference; free again after 60 days without a visit.
+create table if not exists public.bear_names (k text primary key, who text not null unique, name text not null, at timestamptz not null default now());
+alter table public.bear_names enable row level security;
+revoke all on public.bear_names from anon, authenticated;
+grant all on public.bear_names to service_role;
+create or replace function public.bear_name(p_k text, p_who text, p_name text) returns boolean language plpgsql set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtext('bear_name'));
+  if exists (select 1 from public.bear_names where k = p_k and who <> p_who and at > now() - interval '60 days') then return false; end if;
+  delete from public.bear_names where k = p_k or who = p_who;
+  insert into public.bear_names (k, who, name) values (p_k, p_who, p_name);
+  return true;
+end $$;
+revoke all on function public.bear_name(text, text, text) from public, anon, authenticated;
+grant execute on function public.bear_name(text, text, text) to service_role;

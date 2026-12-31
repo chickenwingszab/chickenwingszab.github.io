@@ -414,10 +414,18 @@ prof.forEach((p, i) => {
 });
 // The board, the slips and the announcements listen from the first connection on, also after a reload inside a room.
 let begun = false; function begin() { if (begun) return; begun = true; srv.listen(); top10.start(); topUp.start(); shout.start(); happen.start(); }
+// A name belongs to one player (server/name.ts). It is asked for when it is new here, and once a day; without an answer nobody is kept out.
+async function mineName() {
+  const n = prof[0].n, had = store('localStorage', 'bc-nm'); if (had && had.n === n && Date.now() - had.t < 864e5) return true;
+  try {
+    await top10.me(); const j = store('localStorage', 'bc-key'), h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('bear-name|' + j.d))), who = [...h].map(b => b.toString(16).padStart(2, '0')).join('');
+    const r = await fetch(window.BEAR_NAME || 'https://pktfwwsorhzokvtnkakf.supabase.co/functions/v1/name', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ who, name: n }), signal: AbortSignal.timeout(8000) }), a = await r.json(); if (a.ok === 1) store('localStorage', 'bc-nm', { n, t: Date.now() }); return a.ok !== 0;
+  } catch { return true; }
+}
 $('#pform').addEventListener('submit', async e => {
   e.preventDefault();
   if (!prof[0].n) { $('#p0 .err').textContent = 'ตั้งชื่อก่อนนะ เพื่อนจะได้รู้ว่าเป็นใคร'; $('#nm0').focus(); return; }
-  const go = $('#pform .go.big'); go.disabled = true; const inside = await srv.login().finally(() => { go.disabled = false; }); if (!inside) return; if (wanted && !srv.is(wantSrv)) wanted = ''; await pictures(); Net.start(conn); online(); begin(); wanted ? toLobby() : show('games'); dailyTicket();
+  const go = $('#pform .go.big'); go.disabled = true; let inside = false; try { if (!await mineName()) { $('#p0 .err').textContent = 'ชื่อนี้มีคนใช้แล้ว ตั้งชื่ออื่นนะ ถ้าเป็นชื่อของคุณเอง ให้กดเชื่อมกับ LINE บัญชีเดิม'; $('#nm0').focus(); return; } inside = await srv.login(); } finally { go.disabled = false; } if (!inside) return; if (wanted && !srv.is(wantSrv)) wanted = ''; await pictures(); Net.start(conn); online(); begin(); wanted ? toLobby() : show('games'); dailyTicket();
 });
 
 /* ---------- levels, tickets and frames ---------- */
@@ -836,7 +844,7 @@ function saltCheck() { if (luck.salt || Frames.dupes(luck) < Frames.SALT) return
 $('#mnSalt').addEventListener('click', () => { readLuck(); drawSalt(); $('#dSalt').showModal(); }); $('#slGo').addEventListener('click', () => { readLuck(); if (luck.salt) wearSalt(luck.salt === 1 ? 2 : 1); });
 setInterval(() => { if (!document.hidden && !pulling) { readLuck(); saltCheck(); } }, 3000);
 const side = $('#dSide');
-function openSide() { $('#mnEv').hidden = $('#evBar').hidden; $('#mnLn').hidden = $('#bLine').hidden; $('#mnLn span').textContent = $('#bLine span').textContent; $('#mnSrv').hidden = !!mode; $('#mnInv').hidden = !spa.room(); if (!side.open) side.showModal(); checkIn.draw(); readLuck(); drawLuck(); side.scrollTop = 0; }
+function openSide() { $('#mnEv').hidden = $('#evBar').hidden; $('#mnLn').hidden = $('#bLine').hidden; $('#mnLn span').textContent = $('#bLine').classList.contains('on') ? 'เชื่อม LINE แล้ว' : 'เชื่อมกับ LINE'; $('#mnSrv').hidden = !!mode; $('#mnInv').hidden = !spa.room(); if (!side.open) side.showModal(); checkIn.draw(); readLuck(); drawLuck(); side.scrollTop = 0; }
 for (const b of [$('#bMenu'), $('#tabMenu')]) b.addEventListener('click', openSide);
 side.addEventListener('click', e => { if (e.target === side || e.target.closest('nav button')) side.close(); }, true);
 for (const [id, to] of [['#mnEv', '#evBar'], ['#mnLn', '#bLine'], ['#mnSrv', '#srvNow']]) $(id).addEventListener('click', () => $(to).click()); $('#mnInv').addEventListener('click', () => $('#bLink').click()); $('#mnSet').addEventListener('click', () => $('#dMenu').showModal());
