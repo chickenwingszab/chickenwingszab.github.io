@@ -1,8 +1,8 @@
 // Supabase Edge Function "line": keeps each player's game data under their LINE account.
 // Switch "Verify JWT" off for it; it checks who is asking by itself. LINE_CHANNEL is the first part of the LIFF id (1234567890-abcdefgh).
-const CHANNEL = Deno.env.get('LINE_CHANNEL') || '2013499011', SITE = Deno.env.get('SITE') || 'https://allriseelf1313-lab.github.io', MOST = 400000;
+const CHANNEL = Deno.env.get('LINE_CHANNEL') || '2013499011', SITES = (Deno.env.get('SITE') || 'https://chickenwingszab.github.io https://allriseelf1313-lab.github.io').split(' '), MOST = 400000;
 const DB = Deno.env.get('SUPABASE_URL') + '/rest/v1/', KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default || '';
-const CORS = { 'access-control-allow-origin': SITE, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin' };
+const CORS = { 'access-control-allow-origin': SITES[0], 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin' };
 const answer = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: CORS });
 const sha = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), b => b.toString(16).padStart(2, '0')).join('');
 async function db(path: string, method = 'GET', body?: unknown) {
@@ -21,9 +21,9 @@ async function who(token: unknown) {
   if (typeof token !== 'string' || token.length > 4000 || !CHANNEL) return ''; const r = await fetch('https://api.line.me/oauth2/v2.1/verify', { method: 'POST', body: new URLSearchParams({ id_token: token, client_id: CHANNEL }) });
   if (!r.ok) return ''; const o = await r.json(); return typeof o.sub === 'string' && o.sub && String(o.aud) === CHANNEL ? await sha('bear:' + o.sub) : '';
 }
-Deno.serve(async (q: Request) => {
+const serve = async (q: Request) => {
   if (q.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS }); if (q.method !== 'POST') return answer({ error: 'method' }, 405);
-  const from = q.headers.get('origin'); if (from && from !== SITE) return answer({ error: 'origin' }, 403); const ip = (q.headers.get('x-forwarded-for') || '').split(',')[0].trim(); if (many('ip ' + ip, 600)) return answer({ error: 'slow' }, 429);
+  const from = q.headers.get('origin'); if (from && !SITES.includes(from)) return answer({ error: 'origin' }, 403); const ip = (q.headers.get('x-forwarded-for') || '').split(',')[0].trim(); if (many('ip ' + ip, 600)) return answer({ error: 'slow' }, 429);
   try {
     const text = await q.text(); if (text.length > MOST + 20000) return answer({ error: 'size' }, 413); let m; try { m = JSON.parse(text); } catch { return answer({ error: 'json' }, 400); } if (!m || typeof m !== 'object') return answer({ error: 'json' }, 400);
     if (m.do === 'in') {
@@ -43,4 +43,6 @@ Deno.serve(async (q: Request) => {
     }
     return answer({ error: 'do' }, 400);
   } catch (e) { console.error(e); return answer({ error: 'server' }, 500); }
-});
+};
+// The game has a new address; the old one still counts, for pages that stay open.
+Deno.serve(async (q: Request) => { const r = await serve(q), from = q.headers.get('origin'); if (from && SITES.includes(from)) r.headers.set('access-control-allow-origin', from); return r; });

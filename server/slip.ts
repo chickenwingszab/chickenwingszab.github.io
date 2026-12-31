@@ -1,10 +1,10 @@
 // Supabase Edge Function "slip": asks the bank, through EasySlip, whether a transfer really happened, went to the owner, how much it was, and lets each
 // transfer count once for all players. Switch "Verify JWT" off. Secrets: EASYSLIP_KEY; PAY_TO (optional) = names of the receiver, split by "|", for when
 // the account is not registered with EasySlip. Without EASYSLIP_KEY it only sees to it that no slip is used twice.
-const BANK = Deno.env.get('EASYSLIP_KEY') || '', PAY_TO = (Deno.env.get('PAY_TO') || '').split('|').map(s => s.replace(/\s/g, '').toLowerCase()).filter(s => s.length > 3), SITE = Deno.env.get('SITE') || 'https://allriseelf1313-lab.github.io', MOST = 5000, DAYS = 3;
+const BANK = Deno.env.get('EASYSLIP_KEY') || '', PAY_TO = (Deno.env.get('PAY_TO') || '').split('|').map(s => s.replace(/\s/g, '').toLowerCase()).filter(s => s.length > 3), SITES = (Deno.env.get('SITE') || 'https://chickenwingszab.github.io https://allriseelf1313-lab.github.io').split(' '), MOST = 5000, DAYS = 3;
 const DB = Deno.env.get('SUPABASE_URL') + '/rest/v1/', KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default || '';
 const OWNER = { kty: 'EC', crv: 'P-256', x: '91n0cPbBMqEaNsoEUimi8WFRMaEvCuWR6hyacRYMo-E', y: 'jQrCufWU-TVtT_Jvcfa9ST1M8cCCp1-3KQmyS_1Ir34' }; // the public half of the owner's key, as in pay.js
-const CORS = { 'access-control-allow-origin': SITE, 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin' };
+const CORS = { 'access-control-allow-origin': SITES[0], 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin' };
 const answer = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: CORS }), no = (error: string) => answer({ error });
 async function db(path: string, method = 'GET', body?: unknown) {
   const r = await fetch(DB + path, { method, headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json', prefer: 'return=representation,resolution=ignore-duplicates' }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -20,9 +20,9 @@ const find = async (ref: string) => (await db('bear_slips?select=id,baht,ok&ref=
 async function claim(ref: string, id: string, baht: number, ok: boolean, paid: string | null) {
   const mine = (await db('bear_slips', 'POST', { ref, id, baht, ok, paid }))[0] || await find(ref); return mine.id === id ? answer({ ok: 1, baht: mine.baht, bank: mine.ok ? 1 : 0, ref }) : no('used');
 }
-Deno.serve(async (q: Request) => {
+const serve = async (q: Request) => {
   if (q.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS }); if (q.method !== 'POST') return answer({ error: 'method' }, 405);
-  const from = q.headers.get('origin'); if (from && from !== SITE) return answer({ error: 'origin' }, 403); const ip = (q.headers.get('x-forwarded-for') || '').split(',')[0].trim(); if (many(ip, 30)) return answer({ error: 'slow' }, 429);
+  const from = q.headers.get('origin'); if (from && !SITES.includes(from)) return answer({ error: 'origin' }, 403); const ip = (q.headers.get('x-forwarded-for') || '').split(',')[0].trim(); if (many(ip, 30)) return answer({ error: 'slow' }, 429);
   try {
     const text = await q.text(); let m; try { m = text.length < 2000 && JSON.parse(text); } catch { /* below */ } if (!m || typeof m !== 'object') return answer({ error: 'json' }, 400);
     if (m.do === 'list') { // for the owner's page alone: what the bank has confirmed
@@ -40,4 +40,6 @@ Deno.serve(async (q: Request) => {
     const baht = Math.floor(sum); if (cur !== 'THB' && cur !== '764' || !(baht >= 1)) return no('small'); if (baht > MOST) return no('big');
     return claim(/^[A-Za-z0-9_-]{10,60}$/.test(s.transRef) ? s.transRef : ref, m.id, baht, true, new Date(paid).toISOString());
   } catch (e) { console.error(e); return answer({ error: 'server' }, 500); }
-});
+};
+// The game has a new address; the old one still counts, for pages that stay open.
+Deno.serve(async (q: Request) => { const r = await serve(q), from = q.headers.get('origin'); if (from && SITES.includes(from)) r.headers.set('access-control-allow-origin', from); return r; });

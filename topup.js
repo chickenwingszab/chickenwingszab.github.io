@@ -67,5 +67,5 @@ const TopUp = app => {
   });
   if (QR) $('#tpQr img').loading = 'lazy', $('#tpQr img').src = QR;
   document.addEventListener('click', e => { if (e.target.closest('.topup')) { say(''); draw(); d.showModal(); d.scrollTop = 0; } });
-  return { start() { listen(); me(); if (store('localStorage', 'bc-own')) { const s = el('script'); s.src = 'owner.js?v=7fe422facb'; document.head.append(s); } } }; // the owner's own device also takes in slips while playing
+  return { start() { listen(); me(); if (store('localStorage', 'bc-own')) { const s = el('script'); s.src = 'owner.js?v=297ac39624'; document.head.append(s); } } }; // the owner's own device also takes in slips while playing
 };

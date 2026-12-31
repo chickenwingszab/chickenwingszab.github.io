@@ -3,7 +3,18 @@
 const Owner = (() => {
   let db, keys, on = () => {}; const who = JSON.parse(localStorage.getItem('bc-who') || '{}'), rows = new Map(), coming = new Set();
   const ask = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }), st = (n, m = 'readonly') => db.transaction(n, m).objectStore(n);
-  async function load() { if (!db) { const r = indexedDB.open('bear-owner', 1); r.onupgradeneeded = () => { r.result.createObjectStore('key'); r.result.createObjectStore('slip', { keyPath: 'id' }); }; db = await ask(r); } for (const r of await ask(st('slip').getAll())) rows.set(r.id, r); keys = await ask(st('key').get('k')); return !!keys; }
+  async function load() { if (!db) { const r = indexedDB.open('bear-owner', 1); r.onupgradeneeded = () => { r.result.createObjectStore('key'); r.result.createObjectStore('slip', { keyPath: 'id' }); }; db = await ask(r); } for (const r of await ask(st('slip').getAll())) rows.set(r.id, r); keys = await ask(st('key').get('k')); return !!keys && !waits(); }
+  // At the new address nothing starts before the slips have come over from the old one: the board is signed from what is in here, and the newest board wins.
+  const M = window.BEAR_MOVE || (location.hostname === 'chickenwingszab.github.io' ? { from: 'https://allriseelf1313-lab.github.io/bear-checkers/' } : {}), waits = () => !!M.from && !localStorage.getItem('bc-oin');
+  const over = () => localStorage.setItem('bc-oin', 1);
+  function bring() { return new Promise((ok, no) => {
+    const w = window.open(M.from + 'owner.html', '_blank'), at = new URL(M.from).origin; if (!w) return no(Error('popup')); let n = 0, line = Promise.resolve(), last = setTimeout(() => end(Error('time')), 3e4);
+    const end = e => { clearTimeout(last); removeEventListener('message', hear); e ? no(e) : ok(n); };
+    const hear = e => { const m = e.data; if (e.origin !== at || e.source !== w || !m || m.bear !== 'slips') return; clearTimeout(last); last = setTimeout(() => end(Error('time')), 3e4); line = line.then(async () => {
+      if (m.bad) return end(Error('old')); if (Array.isArray(m.rows)) for (const r of m.rows) { if (!r || !Pay.isId(r.id) || !Pay.whole(r.baht, 0, Pay.MOST) || !Pay.jpg(r.slip)) continue; if (!rows.has(r.id)) { await ask(st('slip', 'readwrite').put(r)); rows.set(r.id, r); } n++; }
+      if (m.end !== undefined) { try { w.close(); } catch { /* stays open */ } if (n < m.end) return end(Error('part')); if (n) over(); end(); }
+    }).catch(end); }; addEventListener('message', hear);
+  }); }
   async function setKey(d) { const k = await Pay.keys(d.trim()); await ask(st('key', 'readwrite').put(k, 'k')); localStorage.setItem('bc-own', 1); keys = k; }
   const right = async r => { if (r && r.fix !== undefined) Net.pub(Pay.OUT, { t: 'fx', id: r.id, n: r.fix * Pay.RATE, s: await Pay.sign(keys, r.id, 'fx', r.fix * Pay.RATE) }); };
   const got = async id => Net.pub(Pay.OUT, { t: 'st', id, s: await Pay.sign(keys, id, 'got', 0) }), text = (v, n) => typeof v === 'string' ? v.replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, n) : '';
@@ -66,6 +77,6 @@ const m = new Map(), out = bans(); for (const r of list()) { const k = r.wal || 
       ['xl/styles.xml', X + `<styleSheet ${NS}><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy\\ hh:mm"/></numFmts><fonts count="3">${font(0, 'FF222222')}${font(1, 'FFFFFFFF')}${font(1, 'FF0B3C9C')}</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B4FD8"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCECFF"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5">${xf(0, 0, 0)}${xf(0, 1, 2)}${xf(3, 0, 0)}${xf(164, 0, 0)}${xf(3, 2, 3)}</cellXfs></styleSheet>`],
       ...files.map((f, i) => [`xl/worksheets/sheet${i + 1}.xml`, f[1]]), ...(n ? [['xl/worksheets/_rels/sheet1.xml.rels', rels([['drawing', '../drawings/drawing1.xml']])], ['xl/drawings/drawing1.xml', X + `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchors.join('')}</xdr:wsDr>`], ['xl/drawings/_rels/drawing1.xml.rels', rels(pics.map((p, i) => ['image', `../media/s${i + 1}.jpeg`]))], ...pics.map((p, i) => [`xl/media/s${i + 1}.jpeg`, p])] : [])]);
   }
-  return { ready: () => live, entries, ban, bans, load, setKey, start, list, note, proof, fix, excel, change: f => on = f };
+  return { keyed: () => !!keys, waits, over, bring, ready: () => live, entries, ban, bans, load, setKey, start, list, note, proof, fix, excel, change: f => on = f };
 })();
 if (!document.querySelector('#own')) Owner.load().then(ok => ok && Owner.start()).catch(() => 0);
