@@ -25,7 +25,7 @@ const Owner = (() => {
   const look = v => { const s = JSON.stringify(v ?? null); return v && typeof v === 'object' && s.length < 300 ? v : null; };
   // The Top spender board: what the slips say, and who was taken off it. Signed here, shown to all.
   const bans = () => { try { return JSON.parse(localStorage.getItem('bc-ban')) || []; } catch { return []; } }, ban = p => { localStorage.setItem('bc-ban', JSON.stringify(p ? [...new Set([...bans(), p])].slice(-40) : [])); return push(); };
-  let busy = Promise.resolve(); const push = () => busy = busy.then(async () => {
+  let busy = Promise.resolve(); const push = () => busy = busy.then(async () => { if (waits()) return; // a list that may lack the old slips signs no board
 const m = new Map(), out = bans(); for (const r of list()) { const k = r.wal || r.name, g = m.get(k) || { b: 0, q: 0 }; g.b += r.real; g.q++; g.p = who[k]?.p || r.p || g.p; g.n = who[k]?.n || r.name; g.c = who[k]?.c || r.c || g.c; m.set(k, g); } if (!rows.size && !out.length) return;
     const l = JSON.stringify({ r: [...m.values()].sort((a, b) => b.b - a.b).slice(0, 200).map((g, i) => ({ ...(g.p && { p: g.p }), n: g.n, b: g.b, q: g.q, ...(i < 3 && g.c && { c: g.c }) })), x: out }); let b = null; try { b = JSON.parse(localStorage.getItem('bc-top')); } catch { /* none yet */ }
     if (!b || b.l !== l) { const v = Math.max(Date.now(), (b?.v || 0) + 1); b = { v, l, s: await Pay.sign(keys, 'top', l, v) }; localStorage.setItem('bc-top', JSON.stringify(b)); } Net.keep('top', { t: 'b', ...b }); document.dispatchEvent(new CustomEvent('board', { detail: b }));
@@ -58,7 +58,9 @@ const m = new Map(), out = bans(); for (const r of list()) { const k = r.wal || 
   } catch (e) { console.warn('bank list', e); } }
   const proof = r => !bank ? '' : bank.m.get(r.ref) ? bank.m.get(r.ref) === r.baht ? 'ธนาคารยืนยันแล้ว' : `ยอดไม่ตรง ธนาคารยืนยัน ${bank.m.get(r.ref)} บาท` : bank.on ? 'ธนาคารยังไม่ยืนยัน ตรวจกับแอปธนาคาร' : 'ยังไม่ได้เปิดตรวจกับธนาคาร';
   const entries = async () => { const t = Date.now(); return Pay.event({ do: 'list', t, s: await Pay.sign(keys, 'event', 'list', t) }); }; // the activity: who picked what
-  let live = false; function start() { if (live || !keys) return; live = true; const first = confirm(); setInterval(confirm, 12e4); document.dispatchEvent(new CustomEvent('board')); const hi = () => Net.pub(Pay.OUT, { t: 'hi' }); Net.on(Pay.IN, hear, null, () => { hi(); first.then(push); }); hi(); first.then(push); }
+  // On a device without the old slips: shows what the server has, nothing more.
+  let seen = false; function view() { if (seen || !keys) return; seen = true; confirm(); setInterval(() => live || confirm(), 6e4); }
+  let live = false; function start() { if (live || !keys || waits()) return; live = true; const first = confirm(); setInterval(confirm, 12e4); document.dispatchEvent(new CustomEvent('board')); const hi = () => Net.pub(Pay.OUT, { t: 'hi' }); Net.on(Pay.IN, hear, null, () => { hi(); first.then(push); }); hi(); first.then(push); }
   // Oldest first; a transfer that was used before is marked. real: what counts in the sums.
   const list = () => { const seen = new Set(); return [...rows.values()].sort((a, b) => a.at - b.at).map(r => { const dup = !!r.ref && seen.has(r.ref); seen.add(r.ref); return { ...r, n: r.fix === undefined ? r.n : r.fix * Pay.RATE, dup, real: dup ? 0 : r.fix ?? r.baht }; }); };
 
@@ -93,6 +95,6 @@ const m = new Map(), out = bans(); for (const r of list()) { const k = r.wal || 
       ['xl/styles.xml', X + `<styleSheet ${NS}><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy\\ hh:mm"/></numFmts><fonts count="3">${font(0, 'FF222222')}${font(1, 'FFFFFFFF')}${font(1, 'FF0B3C9C')}</fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B4FD8"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDCECFF"/></patternFill></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5">${xf(0, 0, 0)}${xf(0, 1, 2)}${xf(3, 0, 0)}${xf(164, 0, 0)}${xf(3, 2, 3)}</cellXfs></styleSheet>`],
       ...files.map((f, i) => [`xl/worksheets/sheet${i + 1}.xml`, f[1]]), ...(pics.length ? [['xl/worksheets/_rels/sheet1.xml.rels', rels([['drawing', '../drawings/drawing1.xml']])], ['xl/drawings/drawing1.xml', X + `<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${anchors.join('')}</xdr:wsDr>`], ['xl/drawings/_rels/drawing1.xml.rels', rels(pics.map((p, i) => ['image', `../media/s${i + 1}.jpeg`]))], ...pics.map((p, i) => [`xl/media/s${i + 1}.jpeg`, p])] : [])]);
   }
-  return { moved: () => !!M.from, keyed: () => !!keys, waits, over, bring, read, ready: () => live, entries, late: () => late, ban, bans, load, setKey, start, list, note, proof, fix, excel, change: f => on = f };
+  return { view, moved: () => !!M.from, keyed: () => !!keys, waits, over, bring, read, ready: () => live, entries, late: () => late, ban, bans, load, setKey, start, list, note, proof, fix, excel, change: f => on = f };
 })();
 if (!document.querySelector('#own')) Owner.load().then(ok => ok && Owner.start()).catch(() => 0);
