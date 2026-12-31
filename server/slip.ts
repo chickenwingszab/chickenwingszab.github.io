@@ -6,8 +6,8 @@ const DB = Deno.env.get('SUPABASE_URL') + '/rest/v1/', KEY = Deno.env.get('SUPAB
 const OWNER = { kty: 'EC', crv: 'P-256', x: '91n0cPbBMqEaNsoEUimi8WFRMaEvCuWR6hyacRYMo-E', y: 'jQrCufWU-TVtT_Jvcfa9ST1M8cCCp1-3KQmyS_1Ir34' }; // the public half of the owner's key, as in pay.js
 const CORS = { 'access-control-allow-origin': SITES[0], 'access-control-allow-headers': 'content-type', 'access-control-allow-methods': 'POST, OPTIONS', 'content-type': 'application/json', vary: 'origin' };
 const answer = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: CORS }), no = (error: string) => answer({ error });
-async function db(path: string, method = 'GET', body?: unknown) {
-  const r = await fetch(DB + path, { method, headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json', prefer: 'return=representation,resolution=ignore-duplicates' }, body: body === undefined ? undefined : JSON.stringify(body) });
+async function db(path: string, method = 'GET', body?: unknown, how = 'ignore') {
+  const r = await fetch(DB + path, { method, headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json', prefer: 'return=representation,resolution=' + how + '-duplicates' }, body: body === undefined ? undefined : JSON.stringify(body) });
   if (!r.ok) throw Error('db ' + r.status + ' ' + await r.text()); return await r.json();
 }
 const hits = new Map<string, { n: number, t: number }>();
@@ -22,14 +22,25 @@ async function claim(ref: string, id: string, baht: number, ok: boolean, paid: s
 }
 const serve = async (q: Request) => {
   if (q.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS }); if (q.method !== 'POST') return answer({ error: 'method' }, 405);
-  const from = q.headers.get('origin'); if (from && !SITES.includes(from)) return answer({ error: 'origin' }, 403); const ip = (q.headers.get('x-forwarded-for') || '').split(',')[0].trim(); if (many(ip, 30)) return answer({ error: 'slow' }, 429);
+  const from = q.headers.get('origin'); if (from && !SITES.includes(from)) return answer({ error: 'origin' }, 403); const ip = (q.headers.get('x-forwarded-for') || '').split(',')[0].trim(); if (many(ip, 400)) return answer({ error: 'slow' }, 429);
   try {
-    const text = await q.text(); let m; try { m = text.length < 2000 && JSON.parse(text); } catch { /* below */ } if (!m || typeof m !== 'object') return answer({ error: 'json' }, 400);
-    if (m.do === 'list') { // for the owner's page alone: what the bank has confirmed
+    const text = await q.text(); let m; try { m = text.length < 150000 && JSON.parse(text); } catch { /* below */ } if (!m || typeof m !== 'object' || text.length > 2000 && m.do !== 'keep' && m.do !== 'save') return answer({ error: 'json' }, 400);
+    // Who paid and the slip's picture, locked by the player's browser for the owner's key: nothing here can read it. The first one stays.
+    const id = typeof m.id === 'string' && /^[0-9a-f]{24}$/.test(m.id) ? m.id : '', box = typeof m.box === 'string' && m.box.length < 140000 && /^\{"e":"[\w+/=]{88}","v":"[\w+/=]{16}","d":"[\w+/=]+"\}$/.test(m.box) ? m.box : '';
+    if (m.do === 'keep') {
+      if (many('keep ' + ip, 60)) return answer({ error: 'slow' }, 429); if (!id || !box) return answer({ error: 'data' }, 400);
+      if (!(await db('bear_slips?select=id&limit=1&id=eq.' + id))[0] && (await db('bear_boxes?select=id&own=is.false&limit=300')).length >= 300) return no('full'); // slips from before this server knew them: a few hundred, no more
+      await db('bear_boxes', 'POST', { id, box }); return answer({ ok: 1 });
+    }
+    if (m.do === 'list' || m.do === 'box' || m.do === 'save') { // for the owner's page alone
       if (!Number.isInteger(m.t) || Math.abs(Date.now() - m.t) > 3e5 || typeof m.s !== 'string' || m.s.length > 200) return answer({ error: 'key' }, 403);
       const k = await crypto.subtle.importKey('jwk', OWNER, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); let good = false; try { good = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, k, Uint8Array.from(atob(m.s), c => c.charCodeAt(0)), new TextEncoder().encode(`bear-pay|slips|list|${m.t}`)); } catch { /* not a signature */ }
-      return good ? answer({ on: BANK ? 1 : 0, r: await db('bear_slips?select=ref,baht,ok&order=at.desc&limit=1000') }) : answer({ error: 'key' }, 403);
+      if (!good) return answer({ error: 'key' }, 403);
+      if (m.do === 'save') { if (!id || !box) return answer({ error: 'data' }, 400); await db('bear_boxes', 'POST', { id, box, own: true }, 'merge'); return answer({ ok: 1 }); }
+      if (m.do === 'box') { const ids = Array.isArray(m.ids) ? m.ids.filter((x: unknown) => typeof x === 'string' && /^[0-9a-f]{24}$/.test(x)).slice(0, 10) : []; return answer({ r: ids.length ? await db(`bear_boxes?select=id,box,own&id=in.(${ids.join(',')})`) : [] }); }
+      return answer({ on: BANK ? 1 : 0, r: await db('bear_slips?select=id,ref,baht,ok,at&order=at.desc&limit=1000'), b: await db('bear_boxes?select=id,own&order=at.desc&limit=1000') });
     }
+    if (many('check ' + ip, 30)) return answer({ error: 'slow' }, 429);
     if (m.do !== 'check' || typeof m.q !== 'string' || !/^[\x21-\x7e]{20,128}$/.test(m.q) || typeof m.id !== 'string' || !/^[0-9a-f]{24}$/.test(m.id) || !Number.isInteger(m.b) || m.b < 1 || m.b > MOST) return answer({ error: 'data' }, 400);
     const ref = refOf(m.q); if (!ref) return no('fake'); const had = await find(ref); if (had) return had.id === m.id ? answer({ ok: 1, baht: had.baht, bank: had.ok ? 1 : 0, ref }) : no('used');
     if (!BANK) return claim(ref, m.id, m.b, false, null);

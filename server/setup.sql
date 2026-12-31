@@ -10,3 +10,8 @@ create table if not exists public.bear_slips (ref text primary key, id text not 
 alter table public.bear_slips enable row level security;
 revoke all on public.bear_slips from anon, authenticated;
 grant all on public.bear_slips to service_role;
+-- Who paid, with the picture of the slip: locked for the owner's key, so that nobody else can read it. own: saved by the owner's page itself.
+create table if not exists public.bear_boxes (id text primary key, box text not null, own boolean not null default false, at timestamptz not null default now());
+alter table public.bear_boxes enable row level security;
+revoke all on public.bear_boxes from anon, authenticated;
+grant all on public.bear_boxes to service_role;
