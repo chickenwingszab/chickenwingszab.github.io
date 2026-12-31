@@ -358,9 +358,10 @@ if (festive) {
   $('#snowOpt').hidden = false; LINES.hello = ['สวัสดีปีใหม่ 2570 ขอให้มีความสุขมาก ๆ นะ', 'สวัสดีปีใหม่จ้า หิมะตกด้วย มาเล่นกัน']; LINES.year = ['สวัสดีปีใหม่ 2570 นะ', 'ขอให้ปีนี้เดินหมากได้ฮอสทุกตา']; KEYS.unshift([/ปีใหม่|new year|2570/i, 'year']);
 }
 // One canvas for every flake; positions are 0..1 so a resize needs no reset.
+const home = Home(calm);
 function snowfall(T, dt) {
-  const on = festive && snowOn && body.dataset.s !== 'profile'; if (!on) { if (flakes.wet) { flakes.wet = false; snow.width = snow.width; } return; }
-  const w = innerWidth, h = innerHeight, x = snow.getContext('2d'), n = w < 700 ? 45 : 90; flakes.wet = true;
+  const first = body.dataset.s === 'profile', on = festive && snowOn; if (!on && !first) { if (flakes.wet) { flakes.wet = false; snow.width = snow.width; } return; }
+  const w = innerWidth, h = innerHeight, x = snow.getContext('2d'), n = !on ? 0 : (w < 700 ? 45 : 90) >> first; flakes.wet = true;
   if (snow.width !== w || snow.height !== h) { snow.width = w; snow.height = h; }
   while (flakes.length < n) flakes.push({ x: Math.random(), y: Math.random(), r: 1.6 + Math.random() * 3, p: Math.random() * 6.3 });
   x.clearRect(0, 0, w, h); x.fillStyle = '#fff'; x.strokeStyle = '#8fc4e6'; x.lineWidth = 1; x.beginPath();
@@ -368,9 +369,10 @@ function snowfall(T, dt) {
     f.y += (14 + f.r * 13) * dt / h; if (f.y > 1.02) { f.y = -.02; f.x = Math.random(); }
     const a = f.x * w + 16 * Math.sin(T * .7 + f.p), b = f.y * h; x.moveTo(a + f.r, b); x.arc(a, b, f.r, 0, 6.3);
   }
-  x.globalAlpha = .6; x.stroke(); x.globalAlpha = .95; x.fill(); x.globalAlpha = 1;
+  x.globalAlpha = .6; x.stroke(); x.globalAlpha = .95; x.fill(); x.globalAlpha = 1; if (first) { home.drift(x, w, h, T, dt); home.play(T); }
 }
 
+const heroBear = () => { $('#heroBear').innerHTML = Art.sit(outfit, true, 'happy'); };
 let lastT = 0;
 function frame(now) {
   const dt = Math.min(50, now - lastT) / 1000, T = now / 1000; lastT = now; if (document.body.dataset.s !== 'spa') snowfall(T, dt);
@@ -848,11 +850,12 @@ side.addEventListener('click', e => { if (e.target === side || e.target.closest(
 for (const [id, to] of [['#mnEv', '#evBar'], ['#mnLn', '#bLine'], ['#mnSrv', '#srvNow']]) $(id).addEventListener('click', () => $(to).click()); $('#mnInv').addEventListener('click', () => $('#bLink').click()); $('#mnSet').addEventListener('click', () => $('#dMenu').showModal());
 $('#wear').innerHTML = Object.keys(Art.wear).map(k => `<label><input type="radio" name="wr" value="${k}">${Art.sit(k, false, 'happy')}${Art.wear[k]}</label>`).join('');
 $(`[name=wr][value=${outfit}]`).checked = true; $(`[name=th][value=${theme}]`).checked = true; $('#face').checked = face; $('#snd').checked = sound; body.dataset.th = theme;
-$('#wear').addEventListener('change', e => { outfit = e.target.value; saveMe(); });
+$('#wear').addEventListener('change', e => { outfit = e.target.value; saveMe(); heroBear(); });
 $('#theme').addEventListener('change', e => { theme = body.dataset.th = e.target.value; saveMe(); });
 $('#face').addEventListener('change', e => { face = e.target.checked; saveMe(); if (mode) rebuild(); }); body.dataset.lt = glow ? 1 : 0; $('#glow').checked = glow; $('#glow').addEventListener('change', e => { glow = e.target.checked; body.dataset.lt = glow ? 1 : 0; saveMe(); }); $('#fxOn').checked = Fx.on; $('#fxOn').addEventListener('change', e => Fx.turn(e.target.checked)); $('#invOn').checked = invites; $('#invOn').addEventListener('change', e => { invites = e.target.checked; saveMe(); }); $('#snowOn').checked = snowOn; $('#snowOn').addEventListener('change', e => { snowOn = e.target.checked; if (!snowOn) snow.width = 0; saveMe(); }); $('#snd').addEventListener('change', e => { sound = e.target.checked; saveMe(); beep(660); });
 
 /* ---------- start ---------- */
+heroBear();
 addEventListener('hashchange', () => { const m = LINK.exec(location.hash); if (m && m[3] !== here()?.info.id) { if (mode) $('#bBack').click(); if (mode) return; try { history.replaceState(null, '', m[0]); } catch { /* sandboxed */ } linked(); if (body.dataset.s !== 'profile') srv.is(wantSrv) ? toLobby() : srv.enter(wantSrv); else srv.aim(wantSrv); } });
 const old = store('sessionStorage', 'bc-play');
 const back = (async () => {
