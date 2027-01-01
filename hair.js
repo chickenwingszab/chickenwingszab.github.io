@@ -43,7 +43,10 @@ function HairBox({ $, el, app }) {
   const shines = g => g.isNew && H.lit(H.of(g.n)), gain = g => g.isNew ? 'ของใหม่!' : `ได้ซ้ำ รับเพชร ${g.gem}`;
   function light(t) { if (t > 1) app.beep(523, 659, 784, 1047, 1319, 1568); else app.beep(523, 659, 784, 1047); }
   async function pull(n) {
-    if (busy || wait.length) return; const got = app.pull(n, man); if (!got) return purse(); busy = true; for (const g of got) if (!H.fx(g.n)) app.fits(g.n); const mine = ++turn; purse(); wait = got.filter(shines).map(g => g.n); prize = [...new Set(got.filter(g => g.isNew).map(g => g.n).filter(i => H.top(H.of(i))))]; purse();
+    if (busy || wait.length) return; busy = true; const mine = ++turn; say.replaceChildren(el('b', '', 'กำลังหมุน…')); purse(); let got, lost = false; try { got = await app.pull(n, man); } catch { lost = true; }
+    if (!got) { if (lost) app.toast(Purse.NET); if (mine !== turn) return; busy = false; if (lost) say.replaceChildren(el('b', '', 'ยังไม่ได้สุ่ม ลองใหม่อีกครั้ง')); return purse(); }
+    if (mine !== turn) { prize = [...new Set(got.filter(g => g.isNew).map(g => g.n).filter(i => H.top(H.of(i))))]; app.toast('เก็บของที่สุ่มได้ไว้ให้แล้ว'); return tellAll(); } // the window was closed meanwhile
+    for (const g of got) if (!H.fx(g.n)) app.fits(g.n); wait = got.filter(shines).map(g => g.n); prize = [...new Set(got.filter(g => g.isNew).map(g => g.n).filter(i => H.top(H.of(i))))]; purse();
     cv.hidden = true; $('#hbTen10').replaceChildren(); const orb = $('#hbOrb'); orb.hidden = false; orb.disabled = true; orb.className = ''; orb.setAttribute('aria-label', 'กำลังเปิด'); stage.className = 'shake'; say.replaceChildren(el('b', '', 'กำลังหมุน…')); stage.scrollIntoView({ block: 'nearest', behavior: calm ? 'auto' : 'smooth' }); app.beep(330, 392, 440); await pause(1100); if (mine !== turn) return;
     if (n === 1) {
       const g = got[0], t = H.of(g.n); if (!shines(g)) { busy = false; look(g.n, gain(g)); app.beep(660, 784); return draw(); }

@@ -3,6 +3,7 @@
 A mark of ten figures is the start of the file's SHA-256: sw.js checks it."""
 import hashlib, json, os, re, sys
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); ver = sys.argv[1]; assert re.fullmatch(r'\d{8}-\d+', ver)
+sys.path.insert(0, 'server'); import rules; rules.build() # the same rules for the server
 one = lambda f: hashlib.sha256(open(f, 'rb').read()).hexdigest()[:10]
 read = lambda f: open(f, encoding='utf-8').read()
 def write(f, s):

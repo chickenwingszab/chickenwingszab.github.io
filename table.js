@@ -51,7 +51,7 @@ function run() {
   const g = H.G, t = now(); let ch = false;
   if (g.ph === 'end') { if (t - H.at > 16000) { H = null; keep(); } else if (t - H.said > 4000) out(); return; }
   if (t - room.born > 30000) for (const p of g.pl) if (!p.out && !p.bot && p.c !== cid && !room.members.has(p.c)) { spec.quit(g, p.c); ch = true; }
-  if (g.ph !== 'end' && !ch) { if (H.bot && t >= H.bot.at) { const b = H.bot; H.bot = null; b.run(); ch = true; } else if (t >= H.end || away(spec.turn(g), t)) { spec.timeout(g); ch = true; } }
+  if (g.ph !== 'end' && !ch) { if (H.bot && t >= H.bot.at) { const b = H.bot; H.bot = null; b.run(); ch = true; } else if (t >= H.end || spec.due?.(g) || away(spec.turn(g), t)) { if (spec.timeout(g) !== 'wait') ch = true; } }
   if (ch) return out();
   if (t - H.said > 4000) { const b = H.bot; out(); if (b && H) H.bot = b; }
   if (H && t > (H.mirror || 0)) copy();

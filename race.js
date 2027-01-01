@@ -8,7 +8,7 @@ const Race = (() => {
   const known = (G, c, n) => { if (!G.pl.some(p => p.c === c)) G.pl.push({ c, n: text(n, 20) || 'เพื่อน', v: 1 }); };
   function act(G, c, a) {
     if (a.k === 'in') { const p = pet(a.p); if (G.ph !== 'join' || !p || G.lanes.length >= MAX || G.lanes.some(l => l.c === c)) return false; known(G, c, a.nm); G.lanes.push({ c, n: text(a.nm, 20) || 'เพื่อน', p }); G.v++; return true; }
-    if (a.k === 'bet') { if (G.ph !== 'bet' || !G.lanes[a.l] || !stake(a.g) || G.lanes.some(l => l.c === c) || G.bets.some(b => b.c === c)) return false; known(G, c, a.nm); G.bets.push({ c, l: a.l, g: a.g }); G.v++; return true; }
+    if (a.k === 'bet') { if (G.ph !== 'bet' || G.off || !G.lanes[a.l] || !stake(a.g) || G.lanes.some(l => l.c === c) || G.bets.some(b => b.c === c)) return false; known(G, c, a.nm); G.bets.push({ c, l: a.l, g: a.g }); G.v++; return true; }
     if (a.k === 'go') { if (c !== G.rule.host || G.ph === 'join' && G.lanes.length < least(G) || !['join', 'bet'].includes(G.ph)) return false; next(G); return true; }
     return false;
   }
@@ -19,7 +19,7 @@ const Race = (() => {
       if (G.lanes.length < least(G)) { G.ph = 'end'; G.few = 1; return; }
       const free = Pets.list.filter(i => !G.lanes.some(l => l.p[0] === i)); while (G.lanes.length < MIN) G.lanes.push({ c: '', n: '', p: [free.splice(rnd(free.length), 1)[0], Pets.WALK + rnd(Pets.TOP - Pets.WALK + 1), ''] });
       for (let i = G.lanes.length; i > 1;) { const j = rnd(i--); [G.lanes[i], G.lanes[j]] = [G.lanes[j], G.lanes[i]]; } G.ph = 'bet';
-    } else if (G.ph === 'bet') { G.win = rnd(G.lanes.length); G.seed = 1 + rnd(1e6); G.ph = 'run'; } else if (G.ph === 'run') G.ph = 'end';
+    } else if (G.ph === 'bet') { G.win = G.drawn >= 0 ? G.drawn : rnd(G.lanes.length); G.seed = 1 + rnd(1e6); G.ph = 'run'; } else if (G.ph === 'run') G.ph = 'end';
   }
   const pub = G => ({ id: G.id, v: G.v, n: G.n, ph: G.ph, host: G.rule.host, free: G.rule.free ? 1 : 0, lanes: G.lanes, bets: G.bets, win: G.win, seed: G.seed, few: G.few, pl: G.pl.map(p => ({ c: p.c, n: p.n })) });
   // Where everybody is, t seconds after the start: 0 at the start, 1 at the line. The same on every screen; the lead changes on the way.

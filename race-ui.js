@@ -4,7 +4,7 @@ const { $, el, img, src, cid, beep, toast, store } = app, KEY = 'bc-race', num =
 const CLOTH = ['#ff5a6e', '#3f8cff', '#ffc928', '#35b765', '#a565f0', '#ff8a3c', '#28bcc7', '#f062b2'], calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let memo = new Map(), mine = 0, pick = -1, sum = Race.LEAST, sent = false, running = false, plan = null, planKey = '', beeped = 0, runId = '', runAt = 0;
 const T = Table(app, {
-  id: 'race', dealer: 'คนดูแลสนาม', min: 1, max: 60, cfg: {}, cleanCfg: () => ({}), create: (id, pl) => Race.create(id, pl.filter(p => !p.bot), { host: cid, free: T.local() ? 1 : 0 }), act: Race.act, timeout: Race.next, quit(g, c) { for (const p of g.pl) if (p.c === c) p.out = 1; }, secs: g => Race.SECS[g.ph], pub: Race.pub, priv: () => null, bot: () => null,
+  id: 'race', dealer: 'คนดูแลสนาม', min: 1, max: 60, cfg: {}, cleanCfg: () => ({}), create: (id, pl) => Race.create(id, pl.filter(p => !p.bot), { host: cid, free: T.local() ? 1 : 0 }), act: (g, c, a) => a.k === 'go' && c === g.rule.host && waits(g) ? (draw(g), false) : Race.act(g, c, a), timeout: g => waits(g) ? (draw(g), 'wait') : Race.next(g), due: g => g.ph === 'bet' && g.drawn !== undefined, quit(g, c) { for (const p of g.pl) if (p.c === c) p.out = 1; }, secs: g => Race.SECS[g.ph], pub: Race.pub, priv: () => null, bot: () => null,
   cleanPub(d) {
     if (!own(Race.SECS, d.ph) || !Number.isInteger(d.n) || !Array.isArray(d.lanes) || d.lanes.length > Race.MAX || !Array.isArray(d.pl) || !Array.isArray(d.bets)) return null;
     const lanes = d.lanes.map(l => ({ c: ids(l?.c), n: Race.text(l?.n, 20), p: Race.pet(l?.p) })); if (lanes.some(l => !l.p)) return null; const win = int(d.win, 0, lanes.length - 1, -1); if (win < 0 && (d.ph === 'run' || d.ph === 'end' && !d.few)) return null;
@@ -12,32 +12,40 @@ const T = Table(app, {
   },
   turn: () => '', cleanPriv: () => null, stale: () => false, heard, render, clock(s) { const e = $('#rClock'); if (!e) return; const t = s === null || T.G()?.ph === 'run' ? '' : String(s); if (e.textContent !== t) e.textContent = t; e.classList.toggle('hot', !!t && s <= 5); }
 });
+// The server draws the winner (Purse.race); from the moment it is asked nobody can bet any more. Without an answer the race is called off.
+function waits(g) { return g.ph === 'bet' && !g.rule.free && g.drawn === undefined; }
+let asking = ''; async function draw(g) {
+  g.off = 1; if (asking === g.id) return; asking = g.id; for (let i = 0; i < 6; i++) { try { g.drawn = await app.draw(g.id, g.lanes.map(l => l.c), g.bets.map(b => b.c)); return; } catch { await new Promise(r => setTimeout(r, 1500)); } } g.ph = 'end'; g.few = 1; g.n++; g.v++; g.drawn = -1; asking = '';
+}
 function own(o, k) { return typeof k === 'string' && Object.hasOwn(o, k); }
 
-/* ---------- the money: taken when the button is pressed, given back if the race never saw it ---------- */
-// {id, k: 'r' runs | 'b' bets, n gems, l lane, at, won}
+/* ---------- the money: taken by the server when the button is pressed; it also knows who won, and gives it back if the race never saw it ---------- */
+// {id, k: 'r' runs | 'b' bets, n gems, l lane, at}
 const slip = () => { const t = store('localStorage', KEY); return t && typeof t === 'object' && ids(t.id) && ['r', 'b'].includes(t.k) && Number.isInteger(t.n) && t.n >= Race.LEAST && t.n <= Race.MOST ? t : null; }, keep = t => store('localStorage', KEY, t);
-const refund = t => { keep(null); if (t.k === 'r') app.turn(-1, t.d); app.give({ tk: 0, gem: t.n }); };
-function close(t) { keep(null); const p = Race.pays(t, t.won); if (p.tk || p.gem) app.give(p); return p; }
-function stale() { const t = slip(); if (t && Date.now() - t.at > 200000) t.won === undefined ? refund(t) : close(t); }
+let paying = '', nextTry = 0; async function settle(t, d) { // d: the race as it is seen here
+  if (paying === t.id || Date.now() < nextTry) return; paying = t.id; let p; try { p = await app.leave({ id: t.id, g: d && !d.few && d.win >= 0 ? { win: d.win, lanes: d.lanes.map(l => l.c), bets: d.bets.map(b => b.c) } : null }); } catch { nextTry = Date.now() + 15000; return; } finally { paying = ''; }
+  if (slip()?.id === t.id) keep(null); memo.delete('#rDo'); render(); if (!p) return; if (p.back) return toast(`${d?.few ? 'ยกเลิกการแข่ง' : 'ส่งไม่ทัน'} คืนให้แล้ว ${num(p.back)} เพชร`);
+  if (p.won) { app.sparkle(); toast(p.tk ? `สัตว์เลี้ยงของคุณชนะ! รับ ${num(p.tk)} คูปอง` : `ทายถูก! รับ ${num(p.gem)} เพชร`); beep(520, 660, 780, 1040, 1320); } else beep(400, 330); if (t.k === 'r') app.score(!!p.won);
+}
+function stale() { const t = slip(); if (t && Date.now() - t.at > 200000) settle(t, t.g); }
 setTimeout(stale, 3000); Net.tick(stale);
 const left = () => Math.max(0, Race.DAILY - app.raced());
-function buy(k, n, extra) {
-  const g = T.G(); if (!g || T.busy()) return; stale(); if (!g.free) { const t = slip(); if (t) return toast(t.id === g.id ? 'ส่งไปแล้ว รอสักครู่' : 'รอบก่อนยังไม่จบ รอสักครู่แล้วลองใหม่'); if (k === 'r' && !left()) return toast(`วันนี้ลงแข่งครบ ${Race.DAILY} รอบแล้ว`); if (!app.pay(n)) return toast(`เพชรไม่พอ ต้องใช้ ${num(n)} เพชร ตอนนี้มี ${num(app.purse().gem)}`); keep({ id: g.id, k, n, l: extra.l ?? -1, at: Date.now(), ...(k === 'r' && { d: app.turn(1) }) }); }
-  sent = true; beep(620, 820); T.act({ ...extra, nm: app.name() });
+async function buy(k, n, extra) {
+  const g = T.G(); if (!g || T.busy() || sent) return; const go = () => T.act({ ...extra, nm: app.name() }); if (g.free) { sent = true; beep(620, 820); return go(); }
+  const t = slip(); if (t) return toast(t.id === g.id ? 'ส่งไปแล้ว รอสักครู่' : 'รอบก่อนยังไม่จบ รอสักครู่แล้วลองใหม่'); if (k === 'r' && !left()) return toast(`วันนี้ลงแข่งครบ ${Race.DAILY} รอบแล้ว`); const poor = () => toast(`เพชรไม่พอ ต้องใช้ ${num(n)} เพชร ตอนนี้มี ${num(app.purse().gem)}`); if (app.purse().gem < n) return poor();
+  const mineNow = { id: g.id, k, n, l: extra.l ?? -1, at: Date.now() }; keep(mineNow); sent = true; render(); let ok; try { ok = await app.enter({ id: g.id, k, n, l: extra.l ?? -1, c: cid, p: extra.p?.[0] }); } catch { keep({ ...mineNow, at: 0 }); sent = false; render(); return toast(Purse.NET); }
+  if (!ok) { keep(null); sent = false; render(); return app.purse().gem < n ? poor() : toast('ส่งไม่ทัน รอบนี้ปิดรับแล้ว'); } const d = T.G(); if (!d || d.id !== g.id || d.ph !== g.ph) return settle(slip(), d?.id === g.id ? d : null); beep(620, 820); go();
 }
 const lane = g => g.lanes.findIndex(l => l.c === cid), bet = g => g.bets.find(b => b.c === cid), nameOf = l => l.p[2] || Pets.name(l.p[0]), whose = l => l.c ? l.c === cid ? `${l.n || 'คุณ'} (คุณ)` : l.n : 'ของสนาม';
 function heard(d, was) {
-  const t = slip(), hit = t && t.id === d.id;
-  if (hit && d.ph === 'end' && d.few) { refund(t); toast(`คนลงแข่งไม่พอ คืนให้แล้ว ${num(t.n)} เพชร`); }
-  else if (hit && d.win >= 0 && t.won === undefined) { const seen = t.k === 'r' ? lane(d) >= 0 : !!bet(d); if (seen) keep({ ...t, won: t.k === 'r' ? d.lanes[d.win].c === cid : bet(d).l === d.win }); else { refund(t); toast(`ส่งไม่ทัน คืนให้แล้ว ${num(t.n)} เพชร`); } }
+  const t = slip(), hit = t && t.id === d.id, seen = hit && (t.k === 'r' ? lane(d) >= 0 : !!bet(d)); if (hit && d.win >= 0 && !t.g) keep({ ...t, g: { win: d.win, lanes: d.lanes.map(l => ({ c: l.c })), bets: d.bets.map(b => ({ c: b.c })) } });
+  if (hit && (d.ph === 'end' || d.win >= 0 && !seen)) settle(t, d);
   if (!was) { mine = 0; pick = -1; sent = false; if (d.ph === 'join') { T.note('เปิดรับสมัครแข่งวิ่งแล้ว ส่งสัตว์เลี้ยงลงสนามได้เลย'); beep(520, 660, 780); } }
   if (was && was.ph !== d.ph) { sent = false; if (d.ph === 'bet') { T.note('ปิดรับสมัคร ทายได้แล้วว่าตัวไหนชนะ'); beep(660, 880); } if (d.ph === 'run') T.note('ปล่อยตัวแล้ว!'); }
   if (d.ph === 'end' && was && was.ph !== 'end') over(d);
 }
 function over(d) {
-  if (d.few) return T.note('คนลงแข่งไม่พอ ยกเลิกรอบนี้และคืนเพชรให้ทุกคน'); const w = d.lanes[d.win], t = slip(); T.note(`${nameOf(w)} ของ${w.c ? ' ' + w.n : 'สนาม'} เข้าเส้นชัยเป็นที่ 1${w.c && !d.free ? ` รับ ${num(Race.PRIZE)} คูปอง` : ''}`);
-  if (t && t.id === d.id && t.won !== undefined) { const p = close(t); if (p.tk || p.gem) { app.sparkle(); toast(p.tk ? `สัตว์เลี้ยงของคุณชนะ! รับ ${num(p.tk)} คูปอง` : `ทายถูก! รับ ${num(p.gem)} เพชร`); beep(520, 660, 780, 1040, 1320); } else beep(400, 330); if (t.k === 'r') app.score(!!t.won); } else beep(520, 660, 780);
+  if (d.few) return T.note(`${d.lanes.filter(l => l.c).length < Race.NEED ? 'คนลงแข่งไม่พอ' : 'ติดต่อเซิร์ฟเวอร์ไม่ได้'} ยกเลิกรอบนี้และคืนเพชรให้ทุกคน`); const w = d.lanes[d.win]; T.note(`${nameOf(w)} ของ${w.c ? ' ' + w.n : 'สนาม'} เข้าเส้นชัยเป็นที่ 1${w.c && !d.free ? ` รับ ${num(Race.PRIZE)} คูปอง` : ''}`); if (slip()?.id !== d.id) beep(520, 660, 780);
 }
 
 /* ---------- below the course ---------- */

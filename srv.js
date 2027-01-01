@@ -10,7 +10,8 @@ const Srv = app => {
   // Points the network at the chosen server, once, before it starts.
   async function ready() {
     if (set) return true; if (cur === 1) { const h = store('localStorage', KEY); if (!await fits(h)) { cur = null; store('sessionStorage', 'bc-srv', null); return false; } const u = un(h); Net.realm(`s/${h.slice(0, 32)}/`, await crypto.subtle.importKey('raw', u.slice(32), 'AES-GCM', false, ['encrypt', 'decrypt'])); }
-    set = true; Frames.rates(cur === 1 ? 1 : 0); app.entered(); draw(); return true;
+    set = true; Frames.rates(cur === 1 ? 1 : 0); Purse.vip(cur === 1 ? store('localStorage', KEY) : ''); // the server draws by the odds of the chosen one
+    app.entered(); draw(); return true;
   }
   /* how many are in each: whoever opens the list asks (q), and one of those inside answers with the number they see (n), nothing else */
   const T = 'count', seen = [null, null], told = [0, 0]; let here = null, rank = 0, off = null, poll = 0, since = 0;

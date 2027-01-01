@@ -140,14 +140,14 @@ const Frames = (() => {
   }
   function daily(s, day) { if (s.day === day) return false; s.day = day; s.tk++; return true; }
   // The check-in: ck = the day of the last one, cn = how many there have been. Answers the coupons given.
-  const GIFT = { id: 1, n: 500 }; // the last present to those online (gift.js)
+  const GIFT = { id: 1, n: 500, to: Date.parse('2026-12-31T13:48:00+07:00') }; // the last present to those online (gift.js)
   const CHECK = [100, 100, 100, 100, 100, 100, 500], checkable = (s, day) => day > s.ck;
   function check(s, day) { if (!checkable(s, day)) return 0; const n = CHECK[s.cn % CHECK.length]; s.ck = day; s.cn++; s.tk = Math.min(1e6, s.tk + n); return n; }
   // Soaking in the hot spring: 5 exp every 30 seconds, at most 1000 a day, however many tabs are open.
   const SOAK = { give: 5, every: 30, max: 1000 };
   const soakLeft = (s, day) => SOAK.max - (s.sd === day ? s.sn : 0);
   // n turns of half a minute at once, for somebody who was away meanwhile; never more than the time since the last one.
-  function soak(s, day, now, n = 1) { if (s.lv >= TOP) return null; n = Math.min(n, Math.ceil(soakLeft(s, day) / SOAK.give), Math.floor((Math.abs(now - s.st) + 2000) / 1000 / SOAK.every)); if (n < 1) return null; if (s.sd !== day) { s.sd = day; s.sn = 0; } s.sn += SOAK.give * n; s.st = now; return { ...gain(s, SOAK.give * n), got: SOAK.give * n }; }
+  function soak(s, day, now, n = 1, rnd = Math.random) { if (s.lv >= TOP) return null; n = Math.min(n, Math.ceil(soakLeft(s, day) / SOAK.give), Math.floor((Math.abs(now - s.st) + 2000) / 1000 / SOAK.every)); if (n < 1) return null; if (s.sd !== day) { s.sd = day; s.sn = 0; } s.sn += SOAK.give * n; s.st = Math.max(now - 6e4, Math.min(now, Math.min(s.st, now) + n * SOAK.every * 1000)); return { ...gain(s, SOAK.give * n, rnd), got: SOAK.give * n }; }
   // All gems at once, as far as they make whole tickets; answers how many.
   function swap(s, want = 1e6) { const n = Math.min(Math.floor(s.gem / PRICE), want, 1e6 - s.tk); if (!Number.isInteger(n) || n < 1) return 0; s.gem -= n * PRICE; s.tk += n; return n; }
   function one(s, rnd, min) {

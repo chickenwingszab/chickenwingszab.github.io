@@ -22,9 +22,11 @@ const saltTag = a => salty(a) ? [el('em', 'salt', 'เทพเจ้าเก�
 const plainSrc = a => { a = bare(a); return /^p[0-9]$/.test(a) ? Art.presets[+a[1]] : a; };
 const src = (a, still) => { const f = parseInt(a.split('~')[1], 10); return f >= 0 && Frames.list[f] ? Frames.wrap(plainSrc(a), f, still) : plainSrc(a); };
 const withFx = (a, fx) => Array.isArray(fx) && Number.isInteger(fx[0]) && fx[0] >= -1 && fx[0] < Frames.list.length && Number.isInteger(fx[1]) && fx[1] > 0 && fx[1] < 1000 ? `${bare(a)}~${fx[0]}.${fx[1]}${fx[3] === 1 ? (fx[2] === 1 ? '.1.1' : '.0.1') : fx[2] === 1 ? '.1' : ''}` : bare(a);
-const today = () => new Date().toLocaleDateString('en-CA');
+const today = Purse.day; // Thailand's
 let luck; const readLuck = () => luck = Frames.load(store('localStorage', 'bc-luck'), today()), keepLuck = () => store('localStorage', 'bc-luck', luck);
 if (!store('localStorage', 'bc-luck')) { readLuck(); const s = stats; Frames.gain(luck, 15 * (s.bot[0] + s.net[0] + s.wolf[0] + s.uno[0]) + 5 * (s.bot[1] + s.bot[2] + s.net[1] + s.net[2] + s.wolf[1] + s.uno[1])); keepLuck(); } else readLuck();
+// Whatever changes the purse goes through here: at once (act), or after the server has drawn (ask).
+const act = (o, a) => { const r = Purse.act(o, a); readLuck(); drawLuck(); return r; }, ask = async (o, a) => { const r = await Purse.ask(o, a); readLuck(); drawLuck(); return r; };
 const myFx = () => [luck.wear, luck.lv, luck.all, luck.salt === 1 ? 1 : 0], myPic = () => withFx(prof[0].a, myFx());
 const cid = store('sessionStorage', 'bc-id') || uid(); store('sessionStorage', 'bc-id', cid);
 const PARTY = {};
@@ -430,13 +432,13 @@ $('#pform').addEventListener('submit', async e => {
 
 /* ---------- levels, tickets and frames ---------- */
 const srv = Srv({ $, store, entered: () => setTimeout(() => { frameOdds(); petHouse.odds(); }) });
-const topUp = TopUp({ $, el, store, toast, beep, sparkle, name: () => myName(), look: () => { const l = spa.look(); if (!l) return l; const { pt, ...o } = l; return o; }, board: () => top10, give: n => { readLuck(); luck.tk = Math.max(0, Math.min(1e6, luck.tk + n)); keepLuck(); drawLuck(); openHair.draw(); } });
+const topUp = TopUp({ $, el, store, toast, beep, sparkle, name: () => myName(), look: () => { const l = spa.look(); if (!l) return l; const { pt, ...o } = l; return o; }, board: () => top10, give: (o, a) => { act(o, a); openHair.draw(); } });
 // free: nothing is going on that starting the page afresh would spoil.
 const line = Line({ $, store, toast, named: n => { if (!prof[0].n) { prof[0].n = n; const e = $('#nm0'); if (e && !e.value) e.value = n; saveMe(); } }, free: () => !mode && !store('sessionStorage', 'bc-play') && body.dataset.s !== 'spa' && !document.querySelector('dialog[open]:not(#dLine)') && !document.activeElement?.matches('input,textarea') });
-const shout = Shout({ $, store, beep, cid, name: () => myName(), gems: () => { readLuck(); return luck.gem; }, pay: n => { readLuck(); if (luck.gem < n) return false; luck.gem -= n; keepLuck(); drawLuck(); return true; }, prize: (k, i) => k === 'h' && Frames.HAIR.all.includes(i) && Frames.HAIR.top(Frames.HAIR.of(i)) ? { x: openHair.word(i), pic: openHair.thumb(i), ...(Frames.HAIR.of(i) === 4 ? { say: `สุ่มได้ ${openHair.word(i)} ระดับตำนาน หายากที่สุดในเกม!` } : {}) } : k === 'f' && Number.isInteger(i) && Frames.list[i]?.lv === 4 ? { x: `กรอบ${Frames.list[i].n}`, pic: img(Frames.wrap('', i)) } : k === 't' && i === 1 ? { say: 'สุ่มได้ของซ้ำครบ 1,000 ชิ้น ได้ฉายา เทพเจ้าเกลือ!', pic: el('em', 'salt', 'เกลือ') } : k === 'l' && i === Frames.TOP ? { pic: img(Frames.wrap('', Frames.CROWN)), say: 'ถึงเลเวล 100 แล้ว! ได้กรอบราชันร้อยเลเวล ยินดีด้วย!' } : k === 'p' && Pets.has(i) && Pets.of(i) === 3 ? { x: Pets.name(i), pic: Pets.pic(i, 4), say: `ฟักไข่ได้ ${Pets.name(i)} ระดับหายากมาก ยินดีด้วย!` } : k === 'e' && i === 3 ? { pic: Pets.eggPic(3), say: 'สุ่มได้ไข่สัตว์เลี้ยงหายากมาก! มาลุ้นกันว่าจะฟักเป็นตัวอะไร' } : null });
+const shout = Shout({ $, store, beep, cid, name: () => myName(), gems: () => { readLuck(); return luck.gem; }, pay: n => !!act('gem', { n }), prize: (k, i) => k === 'h' && Frames.HAIR.all.includes(i) && Frames.HAIR.top(Frames.HAIR.of(i)) ? { x: openHair.word(i), pic: openHair.thumb(i), ...(Frames.HAIR.of(i) === 4 ? { say: `สุ่มได้ ${openHair.word(i)} ระดับตำนาน หายากที่สุดในเกม!` } : {}) } : k === 'f' && Number.isInteger(i) && Frames.list[i]?.lv === 4 ? { x: `กรอบ${Frames.list[i].n}`, pic: img(Frames.wrap('', i)) } : k === 't' && i === 1 ? { say: 'สุ่มได้ของซ้ำครบ 1,000 ชิ้น ได้ฉายา เทพเจ้าเกลือ!', pic: el('em', 'salt', 'เกลือ') } : k === 'l' && i === Frames.TOP ? { pic: img(Frames.wrap('', Frames.CROWN)), say: 'ถึงเลเวล 100 แล้ว! ได้กรอบราชันร้อยเลเวล ยินดีด้วย!' } : k === 'p' && Pets.has(i) && Pets.of(i) === 3 ? { x: Pets.name(i), pic: Pets.pic(i, 4), say: `ฟักไข่ได้ ${Pets.name(i)} ระดับหายากมาก ยินดีด้วย!` } : k === 'e' && i === 3 ? { pic: Pets.eggPic(3), say: 'สุ่มได้ไข่สัตว์เลี้ยงหายากมาก! มาลุ้นกันว่าจะฟักเป็นตัวอะไร' } : null });
 const happen = Happen({ $, el, store, srv, beep, sparkle, name: () => myName(), free: () => !mode && !document.querySelector('dialog[open]') && !document.activeElement?.matches('input,textarea') });
-Gift({ $, el, beep, sparkle, toast, luck: () => { readLuck(); return luck; }, save: () => { keepLuck(); drawLuck(); openHair.draw(); } });
-const checkIn = CheckIn({ ticket: () => TICKET, $, el, beep, sparkle, luck: () => { readLuck(); return luck; }, save: () => { keepLuck(); drawLuck(); openHair.draw(); }, free: () => !mode && body.dataset.s === 'games' && !body.classList.contains('wait') && !document.querySelector('dialog[open]') });
+Gift({ $, el, beep, sparkle, toast, luck: () => { readLuck(); return luck; }, take: () => { const n = act('gift'); openHair.draw(); return n; } });
+const checkIn = CheckIn({ ticket: () => TICKET, $, el, beep, sparkle, luck: () => { readLuck(); return luck; }, take: () => { const n = act('check'); openHair.draw(); return n; }, free: () => !mode && body.dataset.s === 'games' && !body.classList.contains('wait') && !document.querySelector('dialog[open]') });
 let gainT, pulling = false;
 function sparkle(n = 70, host) { // paper confetti over everything
   if (calm) return; const c = el('canvas', 'conf'), x = c.getContext('2d'), w = c.width = innerWidth, h = c.height = innerHeight, t0 = performance.now(); (host || document.querySelector('#dHair[open],#dLuck[open]') || body).append(c);
@@ -447,13 +449,13 @@ function sparkle(n = 70, host) { // paper confetti over everything
 // Winning gives 30 exp, playing to the end 15. Giving up gives nothing, nor does a win handed over in the first moves.
 function reward(won, none) {
   if (won) sparkle(); if (none) return;
-  readLuck(); const n = won ? 30 : 15, full = topLv(), r = Frames.gain(luck, n); keepLuck(); drawLuck(); if (room) room.push();
+  readLuck(); const n = won ? 30 : 15, full = topLv(), r = act('exp', { w: won ? 1 : 0 }); if (room) room.push();
   cheer(r, r.up ? `เลเวลอัป! Lv ${luck.lv}` : won ? 'ชนะแล้ว!' : 'เล่นจบเกม', full ? 'เลเวลสูงสุดแล้ว' : `+${n} EXP`);
 }
 function cheer(r, title, line) {
   if (r.frames.includes(Frames.CROWN)) shout.won('l', [Frames.TOP]); const g = $('#gain'); g.querySelector('b').textContent = title; g.querySelector('small').textContent = line + (r.tk ? ` · ตั๋วกาชา ${r.tk} ใบ` : '') + (r.gem ? ` · เพชร ${r.gem}` : '') + r.frames.map(i => ` · กรอบ${Frames.list[i].n}`).join(''); bar(g.querySelector('.xp')); g.hidden = false; clearTimeout(gainT); gainT = setTimeout(() => g.hidden = true, r.up ? 7000 : 4500); if (r.up) setTimeout(() => beep(660, 880, 1100, 1320), 500);
 }
-function dailyTicket() { readLuck(); if (!Frames.daily(luck, today())) return; keepLuck(); drawLuck(); toast('ได้ตั๋วกาชาฟรีประจำวัน 1 ใบ'); }
+function dailyTicket() { if (!act('daily')) return; toast('ได้ตั๋วกาชาฟรีประจำวัน 1 ใบ'); }
 const topLv = () => luck.lv >= Frames.TOP;
 function bar(e) { if (topLv()) { e.firstElementChild.style.width = '100%'; return; } const k = Frames.need(luck.lv); e.firstElementChild.style.width = luck.exp / k * 100 + '%'; }
 const TIERS = [['#ffd76a', '<path d="M12 2l3 6.500 7 .8-5.200 4.800 1.400 7L12 17.600 5.800 21.100l1.400-7L2 9.300l7-.8z"/>'], ['#5cc0ff', '<path d="M12 1.500 22 12 12 22.500 2 12z"/><path d="M12 1.500 8 12l4 10.500L16 12z" fill="#fff" opacity=".45"/>'], ['#c86bff', '<path d="M7 2h10l5 7-10 13L2 9z"/><path d="M7 2l5 7 5-7M2 9h20M12 9v13" stroke="#fff" stroke-width="1" fill="none" opacity=".7"/>'], ['#ffc53d', '<path d="M3 19 1.500 6.500 7.500 11 12 3l4.500 8 6-4.500L21 19z"/><path d="M3 21h18" stroke="#ffc53d" stroke-width="2"/>'], ['#ff7ad9', '<path d="M12 .500l2.600 8.900 8.900 2.600-8.900 2.600L12 23.500l-2.600-8.900L.500 12l8.900-2.600z"/><path d="M19.500 1l.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9zM4.500 16l.9 2.600 2.600.9-2.600.9-.9 2.600-.9-2.600-2.600-.9 2.600-.9z" fill="#8fe9ff"/><circle cx="12" cy="12" r="2.600" fill="#fff"/>']];
@@ -491,10 +493,10 @@ function stage() {
   $('#lkSay').replaceChildren(...say);
 }
 function turnStage(d) { if (pulling) return; const o = onShelf(); at = o[(o.indexOf(at) + d + o.length) % o.length]; stage(); drawLuck(); }
-function wearFrame(i) { readLuck(); luck.wear = luck.own[i] ? i : -1; keepLuck(); drawLuck(); if (People.push) People.push(); if (room) room.push(); if (mode) paint(); }
+function wearFrame(i) { act('wear', { i }); if (People.push) People.push(); if (room) room.push(); if (mode) paint(); }
 function openLuck() { readLuck(); at = luck.wear >= 0 ? luck.wear : Frames.order.find(i => !Frames.list[i].only); $('#dLuck').showModal(); $('#dLuck').scrollTop = 0; stage(); drawLuck(); }
 async function pullFrames(n) {
-  if (pulling) return; readLuck(); const res = Frames.pull(luck, n); if (!res) return drawLuck(); keepLuck(); pulling = true; drawLuck(); $('#lkTk b').textContent = Math.max(0, +$('#lkTk b').textContent - n);
+  if (pulling) return; readLuck(); if (luck.tk < n) return drawLuck(); pulling = true; drawLuck(); $('#lkSay').replaceChildren(el('b', '', 'กำลังเปิด…')); let res; try { res = await ask('frames', { n }); } catch { pulling = false; drawLuck(); stage(); return luckSay(Purse.NET); } if (!res) { pulling = false; stage(); return drawLuck(); }
   const s = $('#lkShow'), best = Math.max(0, ...res.got.filter(x => x.isNew).map(x => Frames.list[x.i].lv)), orb = el('span', 'orb'); orb.innerHTML = '<svg viewBox="-12 -12 24 24" aria-hidden="true"><path d="M0-11Q1.300-1.300 11 0 1.300 1.300 0 11-1.300 1.300-11 0-1.300-1.300 0-11z" fill="#fff"/></svg>';
   s.className = 'pull'; s.replaceChildren(orb); $('#lkSay').replaceChildren(el('b', '', 'กำลังเปิด…')); s.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }); beep(330, 392, 440, 523); await wait(1000); s.className = `pull burst t${best}`; if (best > 3) beep(262, 392, 523, 784, 1047, 1319, 1568); await wait(best > 3 ? 1900 : best > 1 ? 1000 : 450);
   const gems = res.got.reduce((x, y) => x + y.gem, 0), extra = gems ? `ได้ซ้ำ รับเพชร ${gems}` : '';
@@ -521,25 +523,25 @@ document.querySelectorAll('.tkI').forEach(e => { e.innerHTML = TICKET; }); $('#l
 const frameOdds = () => $('#lkOdds').replaceChildren(...['พบได้ง่าย', 'ระดับกลาง', 'หายากมาก', 'หายากพิเศษ', 'หายากที่สุด'].map((t, i) => { const e = el('li', 't' + i), a = el('span', 'tier t' + i); a.innerHTML = tierIcon(i); a.append(Frames.TIER[i]); e.append(a, el('span', '', t), el('b', '', Frames.ODDS[i] + '%')); return e; }).reverse()); frameOdds();
 // The hot spring gets what it needs from here.
 const spa = Spa({ walker: () => { readLuck(); return Pets.walker(luck.pet); }, petted: () => petHouse.open(luck.pet.on), seat: c => top10.rank(c), $, el, cid, store, toast, beep, name: myName, dressed: () => { if (prof[0].c) wearFace(); }, face: () => wearFace(), pic: () => src(myPic()), show: s => { show(s); if (People.push) People.push(); }, back: () => { unhash(); game = 's'; toLobby(); if (People.push) People.push(); }, home: () => { unhash(); show('games'); if (People.push) People.push(); }, first: () => { show('profile'); if (People.push) People.push(); }, luck: () => openGacha(), day: today, sparkle, calm,
-  spend: n => { readLuck(); if (luck.gem < n) return false; luck.gem -= n; keepLuck(); drawLuck(); return true; },
+  spend: n => !!act('gem', { n }),
   hair: () => { readLuck(); return luck.hair; }, hairBox: () => openGacha(),
   rank: () => [luck.lv, luck.all ? 'gold' : '', luck.exp, Frames.need(luck.lv), luck.gem, luck.tk, luck.salt === 1],
-  soak: take => { readLuck(); let got = 0; if (take) { const r = Frames.soak(luck, today(), Date.now(), +take); if (r) { got = r.got; keepLuck(); drawLuck(); if (r.up) { sparkle(); cheer(r, `เลเวลอัป! Lv ${luck.lv}`, 'แช่น้ำพุร้อนจนตัวเบา'); } } } return { got, left: topLv() ? 0 : Frames.soakLeft(luck, today()), full: topLv(), ...Frames.SOAK }; } });
+  soak: take => { readLuck(); let got = 0; if (take) { const r = act('soak', { n: Math.min(1e4, Math.floor(+take)) }); if (r) { got = r.got; if (r.up) { sparkle(); cheer(r, `เลเวลอัป! Lv ${luck.lv}`, 'แช่น้ำพุร้อนจนตัวเบา'); } } } return { got, left: topLv() ? 0 : Frames.soakLeft(luck, today()), full: topLv(), ...Frames.SOAK }; } });
 const top10 = Top({ cid, $, el, store, spa, calm });
 const friends = Friends({ $, el, store, toast, beep, cid, self: () => top10.self(), seal: async (t, e) => Net.seal(t, await sharedKey(e)), unseal: async (d, e) => Net.unseal(d, await sharedKey(e)), img: a => img(src(a)), where: p => WHERE[p.k](p.r), invite: p => chooseGame(p), changed: () => drawFolks() });
 const yard = Yard({ rank: c => top10.rank(c), $, el, cid, spa, store, name: myName, gold: () => luck.all ? 'gold' : '', salt: () => luck.salt === 1, active: () => !!mode && body.dataset.s === 'game', shown: seesRoom, place: () => room ? room.info.id : mode, members: () => room ? [...room.members.values()].filter(m => !m.gone).map(m => ({ c: m.c, n: m.n, w: m.w, gold: gold(m.a), salt: salty(m.a) })) : [], push: () => room && room.push(), send: m => room && room.send(m) });
 const grand = Grand({ calm, audio });
-const openHair = HairBox({ $, el, app: { grand: o => grand.reveal(o), won: l => shout.won('h', l), luck: () => { if (!store('localStorage', 'bc-luck')) keepLuck(); readLuck(); return luck; }, male: () => spa.look()?.g === 'm', pull: (n, man) => { readLuck(); const got = Frames.pullHair(luck, n, Math.random, man); if (got) { keepLuck(); drawLuck(); } return got; }, swap: f => openSwap(f),
+const openHair = HairBox({ $, el, app: { grand: o => grand.reveal(o), won: l => shout.won('h', l), luck: () => { readLuck(); return luck; }, male: () => spa.look()?.g === 'm', pull: (n, man) => { readLuck(); return luck.tk < n ? null : ask('hair', { n, m: man }); }, swap: f => openSwap(f),
   beep, sparkle, toast, model: (x, n, t) => spa.model(x, n, t), fits: n => spa.fits(n), ready: () => spa.ready(), wear: n => spa.tryHair(n), closed: () => spa.refit() } });
 const news = News({ $, el, store, known: !!saved.a?.n, free: () => !mode && body.dataset.s === 'games' && !body.classList.contains('wait') && !document.querySelector('dialog[open]') });
-const petHouse = PetHouse({ $, el, beep, sparkle, toast, calm, grand: o => grand.reveal(o), won: (k, l) => shout.won(k, l), luck: () => { readLuck(); return luck; }, save: () => { keepLuck(); drawLuck(); }, follow: () => spa.walkPet(), swap: f => openSwap(f) });
+const petHouse = PetHouse({ $, el, beep, sparkle, toast, calm, grand: o => grand.reveal(o), won: (k, l) => shout.won(k, l), luck: () => { readLuck(); return luck; }, act, ask, follow: () => spa.walkPet(), swap: f => openSwap(f) });
 // Gems into coupons, as many as one likes; done(n) hears how many it became.
 const swapped = n => `แลกเพชร ${(n * Frames.PRICE).toLocaleString('en')} เป็นคูปอง ${n.toLocaleString('en')} ใบแล้ว`; let swapDone = null;
 const swMost = () => Math.min(Math.floor(luck.gem / Frames.PRICE), 1e6 - luck.tk), swWant = () => { const v = $('#swN').value.trim(); return /^\d{1,7}$/.test(v) ? +v : 0; };
 function drawSwap() { const most = swMost(), n = swWant(), ok = n >= 1 && n <= most; $('#swHave').textContent = most ? `แลกได้สูงสุด ${most.toLocaleString('en')} คูปอง` : `ใช้ ${Frames.PRICE} เพชร แลกได้ 1 คูปอง ตอนนี้เพชรยังไม่พอ`; $('#swSay').textContent = n > most && most ? 'เพชรไม่พอสำหรับจำนวนนี้' : ok ? `ใช้ ${(n * Frames.PRICE).toLocaleString('en')} เพชร เหลือ ${(luck.gem - n * Frames.PRICE).toLocaleString('en')} เพชร` : ''; $('#swGo').disabled = !ok; $('#swGo').textContent = ok ? `แลก ${n.toLocaleString('en')} คูปอง` : 'แลกคูปอง'; for (const b of document.querySelectorAll('#swQ button')) b.disabled = !most || +b.dataset.n > most; }
 function openSwap(f) { readLuck(); swapDone = f; $('#swN').value = swMost() ? 1 : ''; drawSwap(); drawWal(); $('#dSwap').showModal(); $('#swN').select(); }
 $('#swN').addEventListener('input', drawSwap); $('#swQ').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; readLuck(); $('#swN').value = +b.dataset.n || swMost(); drawSwap(); });
-$('#swForm').addEventListener('submit', e => { e.preventDefault(); readLuck(); const n = swWant(); if (n < 1 || n > swMost()) return drawSwap(); const got = Frames.swap(luck, n); if (!got) return; keepLuck(); drawLuck(); beep(660, 880); $('#dSwap').close(); swapDone?.(got); });
+$('#swForm').addEventListener('submit', e => { e.preventDefault(); readLuck(); const n = swWant(); if (n < 1 || n > swMost()) return drawSwap(); const got = act('swap', { n }); if (!got) return; beep(660, 880); $('#dSwap').close(); swapDone?.(got); });
 // One way in: the list of the gachas. What stands on each comes from what is in it.
 function openGacha() {
   readLuck(); const H = Frames.HAIR, n = l => l.filter(i => luck.hair[i]).length, cl = [...H.box(0), ...H.box(1).filter(i => !H.eye(i))], ac = H.box(2);
@@ -741,9 +743,7 @@ function leaveRoom() { if (!room) return; if (party()) party().close(); if (inGa
 const kit = k => ({ had: t => chat.slice(-15).some(m => m.note === t), $, el, img, src, cid, note, beep, toast, store, name: myName, pic: myPic, active: () => mode === k, push: () => room && room.push(), crowd: () => crowd(),
   post: (who, t, mine) => post(-1, who, t, !!mine), score: won => { stats[k][won ? 0 : 1]++; store('localStorage', 'bc-stats', stats); reward(won); } });
 PARTY.wolf = { g: 'w', bots: 6, app: WolfGame(kit('wolf')) }; PARTY.uno = { g: 'u', bots: 3, app: UnoGame(kit('uno')) }; PARTY.race = { g: 'r', bots: 0, app: RaceGame({ ...kit('race'), gem: GEM, sparkle, purse: () => { readLuck(); return luck; },
-  pay: n => { readLuck(); if (luck.gem < n) return false; luck.gem -= n; keepLuck(); drawLuck(); return true; }, give: p => { readLuck(); luck.tk = Math.min(1e6, luck.tk + p.tk); luck.gem = Math.min(1e7, luck.gem + p.gem); keepLuck(); drawLuck(); },
-  // how often somebody has raced today; turn(1) uses one up, turn(-1, day) gives it back
-  raced: () => { readLuck(); return luck.rd === today() ? luck.rn : 0; }, turn: (n, day = today()) => { readLuck(); if (n < 0 && luck.rd !== day) return; if (luck.rd !== day) { luck.rd = day; luck.rn = 0; } luck.rn = Math.max(0, luck.rn + n); keepLuck(); return day; },
+  enter: a => ask('rin', a), leave: a => ask('rout', a), draw: Purse.race, raced: () => { readLuck(); return luck.rd === today() ? luck.rn : 0; },
   pets: () => { readLuck(); const t = Date.now(); return Object.keys(luck.pet.p).map(Number).filter(i => Pets.lv(luck.pet.p[i]) >= Pets.WALK && !Pets.strike(luck.pet.p[i], t)).sort((a, b) => (b === luck.pet.on) - (a === luck.pet.on)).map(i => [i, Pets.lv(luck.pet.p[i]), luck.pet.p[i].n || '']); } }) };
 const W = PARTY.wolf.app;
 const partyHandlers = W => ({
@@ -839,7 +839,7 @@ $('#bCopy').addEventListener('click', async () => {
 /* The menu at the right edge. A press on a row shuts it first; then the row does what it does. */
 // The title of the god of salt, for a thousand things drawn twice: it comes by itself and can be taken off and put on again.
 function drawSalt() { const n = Frames.dupes(luck), got = luck.salt > 0; $('#slN').textContent = `${Math.min(n, Frames.SALT).toLocaleString('en')} / ${Frames.SALT.toLocaleString('en')}`; $('#slBar i').style.width = Math.min(100, n / Frames.SALT * 100) + '%'; $('#slTag').classList.toggle('no', !got); $('#slSay').textContent = got ? luck.salt === 1 ? 'กำลังใส่ฉายานี้อยู่ ทุกคนเห็นเหนือชื่อของคุณ' : 'มีฉายานี้แล้ว ตอนนี้ถอดอยู่' : `ได้ของซ้ำอีก ${(Frames.SALT - n).toLocaleString('en')} ชิ้น จะได้ฉายานี้`; $('#slGo').hidden = !got; $('#slGo').textContent = luck.salt === 1 ? 'ถอดฉายา' : 'ใส่ฉายา'; }
-function wearSalt(v) { luck.salt = v; keepLuck(); drawLuck(); drawSalt(); drawFolks(); if (People.push) People.push(); if (room) room.push(); if (mode) paint(); }
+function wearSalt(v) { act('salt', { v }); drawSalt(); drawFolks(); if (People.push) People.push(); if (room) room.push(); if (mode) paint(); }
 function saltCheck() { if (luck.salt || Frames.dupes(luck) < Frames.SALT) return; wearSalt(1); setTimeout(() => { beep(262, 330, 392, 523, 659, 784); sparkle(120); toast('ได้ฉายา เทพเจ้าเกลือ! ใส่หรือถอดได้ในเมนู'); shout.won('t', [1]); }, 3200); }
 $('#mnSalt').addEventListener('click', () => { readLuck(); drawSalt(); $('#dSalt').showModal(); }); $('#slGo').addEventListener('click', () => { readLuck(); if (luck.salt) wearSalt(luck.salt === 1 ? 2 : 1); });
 setInterval(() => { if (!document.hidden && !pulling) { readLuck(); saltCheck(); } }, 3000);
@@ -867,7 +867,7 @@ const back = (async () => {
     else { play(old.mode); online(); ({ level, wins, hist } = old); $('#title').textContent = mode === 'bot' ? 'เล่นกับหมีขาว' : '2 คน เครื่องเดียว'; old.chat.forEach(m => { chat.push(m); draw(m); }); reset(old.S); think(); }
   } catch (e) { console.error(e); toLobby(); }
 })();
-line.start();
+Purse.on(() => { readLuck(); drawLuck(); if (!pulling) { openHair.draw(); petHouse.badge(); } }); Purse.start(); line.start();
 if (store('sessionStorage', 'bc-go')) { store('sessionStorage', 'bc-go', null); if (prof[0].n) $('#pform').requestSubmit(); } // just moved to the other server
 // Everything is in place: the first page may be seen. Somebody who comes back into a room sees the room, not the first page for a moment.
 Promise.race([back, new Promise(r => setTimeout(r, 4000))]).then(() => {

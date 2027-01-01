@@ -47,7 +47,7 @@ const TopUp = app => {
     if (m.t === 'hi') return void setTimeout(() => { ask(); me(true); }, Math.random() * 1500); if (!Pay.isId(m.id)) return;
     if (m.t === 'fx') { // the owner put the amount right: the coupons follow, once
       if (!Pay.whole(m.n, 0, Pay.MOST * Pay.RATE) || !all().some(r => r.id === m.id) || !await Pay.verify(m.id, 'fx', m.n, m.s)) return; const a = all(), q = a.find(r => r.id === m.id); if (!q) return; const had = q.n ?? q.baht * Pay.RATE; if (had === m.n) return;
-      q.n = m.n; q.baht = m.n / Pay.RATE; keep(a); app.give(m.n - had); me(); app.toast(`เจ้าของเว็บแก้ยอดโดเนท ปรับเป็น ${m.n.toLocaleString('en')} คูปอง`); return draw();
+      q.n = m.n; q.baht = m.n / Pay.RATE; keep(a); app.give('fix', { id: m.id, n: m.n, s: m.s, had }); me(); app.toast(`เจ้าของเว็บแก้ยอดโดเนท ปรับเป็น ${m.n.toLocaleString('en')} คูปอง`); return draw();
     }
     const r = all().find(r => r.id === m.id); if (!r) return;
     if (m.t === 'new') { if (Date.now() - (sent.get(m.id) || 0) < 15000) return; sent.set(m.id, Date.now()); return Net.pub(Pay.IN, { t: 'req', id: m.id, ...await note(r) }); }
@@ -71,7 +71,7 @@ const TopUp = app => {
     // The name and the slip go to the owner's list first, then the coupons follow. Without an answer they stay here and go later (put).
     go.textContent = 'กำลังเก็บสลิป…'; for (let i = 0; i < 3 && !rec.k; i++) { try { const { e, v, d } = await note(rec); if ((await Pay.ask({ do: 'keep', id, box: JSON.stringify({ e, v, d }) })).ok) { rec.k = 1; delete rec.slip; } } catch { /* again */ } if (!rec.k) await new Promise(k => setTimeout(k, 1200)); }
     busy = false; const a = all(); if (!a.some(q => q.id === id)) a.push(rec); keep(a); store('localStorage', 'bc-ref', [...new Set([...refs, ref, real])].slice(-1000)); if (!all().some(r => r.id === id) || !list('bc-ref').includes(ref)) return say('เครื่องนี้เก็บข้อมูลไม่ได้ ลองออกจากโหมดส่วนตัวก่อน');
-    slip = ref = ''; seen = null; amt.value = ''; app.give(n * Pay.RATE); app.beep(660, 880, 1100, 1320); app.sparkle(120); say(`ได้ ${(n * Pay.RATE).toLocaleString('en')} คูปองแล้ว${typed !== n ? ` ตามยอดโอนจริง ${n.toLocaleString('en')} บาท` : ''} ขอบคุณนะ`, true); listen(); me(); wait = 0; put(); draw();
+    slip = ref = ''; seen = null; amt.value = ''; app.give('slip', { id, ref: real, n: n * Pay.RATE }); app.beep(660, 880, 1100, 1320); app.sparkle(120); say(`ได้ ${(n * Pay.RATE).toLocaleString('en')} คูปองแล้ว${typed !== n ? ` ตามยอดโอนจริง ${n.toLocaleString('en')} บาท` : ''} ขอบคุณนะ`, true); listen(); me(); wait = 0; put(); draw();
   });
   if (QR) $('#tpQr img').loading = 'lazy', $('#tpQr img').src = QR;
   document.addEventListener('click', e => { if (e.target.closest('.topup')) { say(''); draw(); d.showModal(); d.scrollTop = 0; } });
