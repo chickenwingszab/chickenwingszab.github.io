@@ -123,5 +123,7 @@ const Net = (() => {
   try { const w = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),2000)'], { type: 'text/javascript' }))); w.onmessage = () => ticks.forEach(f => f()); }
   catch { setInterval(() => ticks.forEach(f => f()), 2000); }
   const tick = f => { ticks.add(f); return () => ticks.delete(f); };
-  return { library, start, realm, online, on, pub, keep, meet, relay, seal, unseal, makeKey, tick };
+  // Whoever is quicker than the connection waits for it, a few seconds at most; if no broker answers soon, our own server is asked too.
+  async function ready(ms = 9000) { const t = Date.now(); while (!online() && Date.now() - t < ms) { if (Date.now() - t > 2500) relay.want(); await new Promise(r => setTimeout(r, 120)); } return online(); }
+  return { library, start, realm, online, ready, on, pub, keep, meet, relay, seal, unseal, makeKey, tick };
 })();

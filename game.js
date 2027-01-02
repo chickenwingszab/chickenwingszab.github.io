@@ -12,7 +12,7 @@ const COLOR = ['ชมพู', 'เหลือง'];
 // Profile picture: "p0".."p9" = a drawn one, otherwise a data URI.
 const saved = store('localStorage', 'bc-me') || {};
 const prof = [Object.assign({ n: '', a: 'p1' }, saved.a), Object.assign({ n: '', a: 'p3' }, saved.b)];
-let face = saved.face !== false, snowOn = saved.snow !== false, sound = saved.sound !== false, glow = saved.glow !== false, invites = saved.invites !== false, theme = ['blue', 'pink', 'sun'].includes(saved.theme) ? saved.theme : 'blue', outfit = saved.outfit in Art.wear ? saved.outfit : 'scarf';
+let face = saved.face !== false, snowOn = saved.snow !== false, sound = saved.sound !== false, glow = saved.glow !== false, invites = saved.invites !== false, theme = ['blue', 'pink', 'sun', 'wood'].includes(saved.theme) ? saved.theme : 'blue', outfit = saved.outfit in Art.wear ? saved.outfit : 'scarf';
 const stats = Object.assign({ bot: [0, 0, 0], net: [0, 0, 0], wolf: [0, 0], uno: [0, 0], race: [0, 0] }, store('localStorage', 'bc-stats')); // won, lost, drawn
 // A worn frame and the level follow the picture after "~": "p1~19.7" = frame 19, level 7; then ".1" a golden name (or ".0") and ".1" the title of the god of salt.
 const bare = a => a.split('~')[0], lvOf = a => +(a.split('~')[1] || '').split('.')[1] || 0, gold = a => /~-?\d+\.\d+\.1(\.1)?$/.test(a) ? 'gold' : '', salty = a => /~-?\d+\.\d+\.[01]\.1$/.test(a);
@@ -70,15 +70,16 @@ const audio = () => { if (!sound) return null; try { ac = ac || new AudioContext
 
 /* ---------- board ---------- */
 const board = $('#board'), cells = [], els = new Map();
+new ResizeObserver(() => { const w = $('#wrap'); w.style.setProperty('--u', w.clientWidth / 100 + 'px'); }).observe($('#wrap')); // a hundredth of the board's place: depth and edges are measured in it
 for (let i = 0; i < 64; i++) {
   const dark = ((i >> 3) + (i & 7)) % 2, e = el(dark ? 'button' : 'i');
   if (dark) { e.type = 'button'; e.addEventListener('click', () => tap(view() ? 63 - i : i)); }
   board.append(e); cells.push(e);
 }
-const place = (e, sq) => { const p = view() ? 63 - sq : sq; e.style.transform = `translate(${(p & 7) * 100}%,${(p >> 3) * 100}%)`; };
+const place = (e, sq) => { const p = view() ? 63 - sq : sq; e.style.zIndex = 2 + (p >> 3); e.style.transform = `translate(${(p & 7) * 100}%,${(p >> 3) * 100}%)`; };
 function skin(e, p) {
   const s = Rules.sideOf(p), d = el('div'), who = player(s);
-  e.className = 'pc s' + s;
+  e.className = 'pc s' + s + (Rules.isKing(p) ? ' k' : '');
   if (face && who) d.append(img(plainSrc(who.a)));
   if (Rules.isKing(p)) d.insertAdjacentHTML('beforeend', Art.crown);
   e.replaceChildren(d);
@@ -95,10 +96,10 @@ const looks = () => [view(), face, player(0)?.a, player(1)?.a].join('|');
 const refresh = () => { if (!busy && !prog && looks() !== look) rebuild(); else paint(); };
 async function animate(b, from, to, cap) {
   const e = els.get(from), r = Rules.step(b, from, to, cap ?? -1);
-  els.delete(from); els.set(to, e); place(e, to);
-  await wait(230);
+  els.delete(from); els.set(to, e); place(e, to); e.classList.remove('lift', 'leap'); void e.offsetWidth; e.classList.add('leap'); e.style.zIndex = 20;
+  await wait(cap === undefined ? 250 : 300); e.classList.remove('leap'); place(e, to);
   const c = cap !== undefined && els.get(cap);
-  if (c) { els.delete(cap); c.classList.add('gone'); setTimeout(() => c.remove(), 220); beep(520, 700); } else beep(420);
+  if (c) { els.delete(cap); c.classList.add('gone'); setTimeout(() => c.remove(), 420); beep(520, 700); } else beep(420);
   if (r.crowned) { skin(e, r.b[to]); beep(600, 800, 1050); }
   return r.b;
 }
@@ -123,7 +124,7 @@ function paint() {
   const b = prog ? prog.b : S.b, play = canPlay(), ts = play ? Rules.turns(S.b, S.t) : [], going = !net() || paired();
   const starts = new Set(prog ? [] : ts.map(t => t.path[0])), k = prog ? prog.path.length : 1;
   const tos = new Set(play && (prog || sel !== null) ? options().map(t => t.path[k]) : []), cur = prog ? prog.path[k - 1] : sel;
-  board.classList.toggle('idle', !going);
+  board.classList.toggle('idle', !going); els.forEach((e, sq) => { e.classList.toggle('lift', cur === sq); e.classList.toggle('can', starts.has(sq)); });
   cells.forEach((e, i) => {
     if (e.tagName === 'I') return;
     const sq = view() ? 63 - i : i, p = b[sq];
@@ -685,9 +686,8 @@ $('#kind').addEventListener('change', () => { const l = $('[name=kind]:checked')
 $('#dMake form').addEventListener('submit', async e => {
   e.preventDefault(); const lock = $('[name=kind]:checked').value === 'lock', pw = lock ? $('#rp').value.trim() : '', err = t => $('#mkErr').textContent = t;
   if (lock && pw.length < 4) return err('ตั้งรหัสผ่านอย่างน้อย 4 ตัว');
-  if (!Net.online()) return err('ยังเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง');
   const id = uid(); $('#mkGo').disabled = true;
-  try { await join({ id, n: $('#rn').value.trim() || `ห้องของ${myName()}`, lock, g: game, lim: game !== 'c' ? 0 : +$('[name=lim]:checked').value }, await Net.makeKey(id, pw), pw, { made: true }); $('#dMake').close(); } finally { $('#mkGo').disabled = false; }
+  try { if (!Net.online()) { err('กำลังเชื่อมต่อ…'); if (!await Net.ready()) return err('ยังเชื่อมต่อไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'); err(''); if (!$('#dMake').open) return; } await join({ id, n: $('#rn').value.trim() || `ห้องของ${myName()}`, lock, g: game, lim: game !== 'c' ? 0 : +$('[name=lim]:checked').value }, await Net.makeKey(id, pw), pw, { made: true }); $('#dMake').close(); } finally { $('#mkGo').disabled = false; }
 });
 function play(m) { if (closeLobby) { closeLobby(); closeLobby = null; } mode = m; body.dataset.mode = m; $('#bLink').hidden = m !== 'net' && !PARTY[m]; talk = [null, null]; typing.clear(); $('#typing').textContent = ''; stk(false); show('game'); unread = 0; $('#tGame small').textContent = ''; goPage(0, true); yard.start(); }
 function local(m) { play(m); online(); wins = [0, 0]; S = fresh(1); $('#title').textContent = m === 'bot' ? 'เล่นกับหมีขาว' : '2 คน เครื่องเดียว'; clearChat(); newGame(true); if (m === 'bot') bot('hello'); }
