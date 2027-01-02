@@ -85,3 +85,28 @@ create or replace function public.bear_purse_back(p_h text) returns jsonb langua
 begin update public.bear_pkeys set purse = prev, prev = null where h = p_h and prev is not null; return public.bear_purse_get(p_h); end $$;
 revoke all on function public.bear_purse_get(text), public.bear_purse_put(text, uuid, bigint, jsonb, jsonb, jsonb, jsonb), public.bear_purse_new(text, jsonb, jsonb, text), public.bear_purse_link(text, text, boolean, jsonb, jsonb), public.bear_purse_back(text) from public, anon, authenticated;
 grant execute on function public.bear_purse_get(text), public.bear_purse_put(text, uuid, bigint, jsonb, jsonb, jsonb, jsonb), public.bear_purse_new(text, jsonb, jsonb, text), public.bear_purse_link(text, text, boolean, jsonb, jsonb), public.bear_purse_back(text) to service_role;
+
+-- Profiles and hearts (server/card.ts). p: who (digest of the public key, the friend code is its beginning), c: what friends see (name, level, looks), h: hearts received, seen: up to when they have been told.
+create table if not exists public.bear_cards (p text primary key, c jsonb not null default '{}', h integer not null default 0, seen timestamptz not null default now(), at timestamptz not null default now());
+-- a gave b a heart on day d: once a day for each friend
+create table if not exists public.bear_hearts (a text not null, b text not null, d date not null, at timestamptz not null default now(), primary key (a, b, d));
+create index if not exists bear_hearts_b on public.bear_hearts (b, at);
+alter table public.bear_cards enable row level security; alter table public.bear_hearts enable row level security;
+revoke all on public.bear_cards, public.bear_hearts from anon, authenticated; grant all on public.bear_cards, public.bear_hearts to service_role;
+create or replace function public.bear_heart(p_a text, p_b text, p_d date) returns jsonb language plpgsql set search_path = '' as $$
+declare n integer; t integer;
+begin
+  perform pg_advisory_xact_lock(hashtext('heart:' || p_a)); select count(*) into t from public.bear_hearts where a = p_a and d = p_d; if t >= 200 then return jsonb_build_object('full', 1); end if;
+  insert into public.bear_hearts (a, b, d) values (p_a, p_b, p_d) on conflict do nothing; get diagnostics n = row_count;
+  if n = 1 then insert into public.bear_cards (p, h, seen) values (p_b, 1, now() - interval '1 minute') on conflict (p) do update set h = public.bear_cards.h + 1; end if;
+  return jsonb_build_object('ok', n, 'h', (select h from public.bear_cards where p = p_b));
+end $$;
+-- Keeps somebody's own profile and answers who gave them hearts since the last time.
+create or replace function public.bear_card(p_p text, p_c jsonb) returns jsonb language plpgsql set search_path = '' as $$
+declare s timestamptz; n jsonb; t integer;
+begin
+  insert into public.bear_cards (p, c) values (p_p, p_c) on conflict do nothing; select seen, h into s, t from public.bear_cards where p = p_p for update;
+  select coalesce(jsonb_agg(x.a), '[]') into n from (select a from public.bear_hearts where b = p_p and at > s order by at desc limit 200) x;
+  update public.bear_cards set c = p_c, at = now(), seen = case when jsonb_array_length(n) > 0 then clock_timestamp() else seen end where p = p_p; return jsonb_build_object('h', t, 'new', n);
+end $$;
+revoke all on function public.bear_heart(text, text, date), public.bear_card(text, jsonb) from public, anon, authenticated; grant execute on function public.bear_heart(text, text, date), public.bear_card(text, jsonb) to service_role;

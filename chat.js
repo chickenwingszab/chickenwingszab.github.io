@@ -29,6 +29,7 @@ const Chat = app => {
     e.preventDefault(); const x = tidy(inp.value, LONG); if (!x || !app.who(who)) return inp.focus(); if ((load()[who]?.m || []).filter(m => m.o && !m.s).length >= 50) return $('#dmNote').textContent = 'มีข้อความรอส่งมากแล้ว รอเพื่อนออนไลน์ก่อนนะ';
     save(who, c => c.m.push({ i: uid(), x, t: Date.now(), o: 1, s: 0 })); inp.value = ''; inp.focus(); $('#dmNote').textContent = app.here(who) ? '' : 'เพื่อนยังไม่ออนไลน์ในเซิฟนี้ จะส่งให้เองเมื่อออนไลน์พร้อมกัน'; flush(who);
   });
+  const box = $('#dmName').parentElement, view = () => { if (who) app.profile(who); }; for (const e of [$('#dmPic'), box]) { e.classList.add('who1'); e.addEventListener('click', view); } box.tabIndex = 0; box.setAttribute('role', 'button'); box.title = 'ดูโปรไฟล์'; box.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); view(); } });
   d.addEventListener('close', () => { who = ''; drawn = ''; }); document.addEventListener('visibilitychange', read); addEventListener('storage', e => { if (e.key === KEY) { draw(); read(); app.changed(); } }); Net.tick(() => { flush(); draw(); });
   return { open, hear, unread, flush, draw, drop: id => { const l = load(); if (l[id]) { delete l[id]; store('localStorage', KEY, l); } } };
 };
