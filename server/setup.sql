@@ -110,3 +110,23 @@ begin
   update public.bear_cards set c = p_c, at = now(), seen = case when jsonb_array_length(n) > 0 then clock_timestamp() else seen end where p = p_p; return jsonb_build_object('h', t, 'new', n);
 end $$;
 revoke all on function public.bear_heart(text, text, date), public.bear_card(text, jsonb) from public, anon, authenticated; grant execute on function public.bear_heart(text, text, date), public.bear_card(text, jsonb) to service_role;
+
+-- Who is online (net.js, meet). g: which server of the game, c: the page, k: its secret, b: the brokers it reaches, m: what it says of itself (sealed in the closed server), ch: since when.
+create unlogged table if not exists public.bear_here (g text not null, c text not null, k text not null, b integer not null default 0, m text not null, at timestamptz not null default now(), ch timestamptz not null default now(), primary key (g, c));
+create index if not exists bear_here_at on public.bear_here (at);
+alter table public.bear_here enable row level security; revoke all on public.bear_here from anon, authenticated; grant all on public.bear_here to service_role;
+create or replace function public.bear_meet(p_g text, p_c text, p_k text, p_b integer, p_m text, p_since timestamptz default null, p_bye boolean default false) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare t timestamptz := clock_timestamp(); r jsonb; n integer; o integer;
+begin
+  if p_g !~ '^(s/[0-9a-f]{32}/)?people$' or p_c !~ '^[0-9a-f]{12}$' or p_k !~ '^[0-9a-f]{12}$' or p_b is null or p_b < 0 or p_b > 255 or length(coalesce(p_m, '')) > 6000 then return jsonb_build_object('error', 'bad'); end if;
+  if p_bye then delete from public.bear_here where g = p_g and c = p_c and k = p_k; return '{}'; end if;
+  delete from public.bear_here where at < t - interval '3 minutes';
+  update public.bear_here set at = t, b = p_b, m = coalesce(p_m, m), ch = case when p_m is null or p_m = m then ch else t end where g = p_g and c = p_c and k = p_k; get diagnostics n = row_count;
+  if n = 0 and p_m is not null then
+    select count(*) into o from public.bear_here where g = p_g;
+    if o < 300 then insert into public.bear_here (g, c, k, b, m, at, ch) values (p_g, p_c, p_k, p_b, p_m, t, t) on conflict (g, c) do update set k = excluded.k, b = excluded.b, m = excluded.m, at = t, ch = t where public.bear_here.at < t - interval '40 seconds'; get diagnostics n = row_count; end if;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('c', c, 'b', b, 'm', case when p_since is null or ch > p_since - interval '5 seconds' then m end)), '[]') into r from (select c, b, m, ch from public.bear_here where g = p_g and c <> p_c and at > t - interval '35 seconds' order by at desc limit 200) x;
+  return jsonb_build_object('t', t, 'in', n, 'l', r);
+end $$;
+revoke all on function public.bear_meet(text, text, text, integer, text, timestamptz, boolean) from public; grant execute on function public.bear_meet(text, text, text, integer, text, timestamptz, boolean) to anon, authenticated, service_role;

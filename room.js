@@ -30,7 +30,7 @@ const People = {
     const say = pic => { const me = self(), t = Date.now(); last = t; if (pic || me.a !== shown) { full = t; shown = me.a; } else delete me.a; Net.pub('people', { t: 'p', f: cid, ...me }); };
     const hi = () => { asked = Date.now(); Net.pub('people', { t: 'hi', f: cid }); };
     const list = () => cb([...all.values()]);
-    Net.on('people', m => {
+    const hear = m => {
       const f = m.f; if (typeof f !== 'string' || !/^[0-9a-f]{12}$/.test(f) || f === cid) return;
       if (m.t === 'hi') { if (!later) later = setTimeout(() => { later = 0; say(true); }, Math.max(0, 1500 - (Date.now() - full))); return; } // many newcomers, one answer
       if (m.t === 'bye') { if (all.delete(f)) list(); return; }
@@ -41,10 +41,13 @@ const People = {
       const p = clean(m); if (!p) return;
       all.set(f, { ...p, c: f, at: Date.now() });
       if (!had || ['n', 'a', 'k', 'r', 'e', 's'].some(x => had[x] !== p[x])) list();
-    }, null, () => { hi(); say(true); });
+    };
+    Net.on('people', hear, null, () => { hi(); say(true); });
+    // The same by our own server, for those without a common broker. What came the quick way just now is newer.
+    const soon = Net.meet('people', cid, () => ({ t: 'p', f: cid, ...self() }), m => { const had = all.get(m.f); if (m.still) { if (had) had.at = Date.now(); return; } if (m.t === 'p' && (!had || Date.now() - had.at > 9000)) hear(m); });
     Net.tick(() => { const t = Date.now(); if (t - last > 8000) say(); let ch = 0; for (const [k, p] of all) if (t - p.at > 26000) { all.delete(k); ch = 1; } if (ch) list(); });
     addEventListener('pagehide', () => Net.pub('people', { t: 'bye', f: cid })); addEventListener('pageshow', e => { if (e.persisted) { hi(); say(true); } });
-    this.push = () => { say(); list(); }; hi(); say(true); list();
+    this.push = () => { say(); list(); soon(); }; hi(); say(true); list();
   }
 };
 const Room = {
